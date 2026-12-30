@@ -21,15 +21,17 @@ export default async function Page({
   }
   const local = process.env.NODE_ENV === "development";
   const start =
-    local && qa === "workflows" ? "Workflows" : local && (qa === "inbox" || qa === "simulation")
-      ? "Unified Inbox"
-      : local && qa === "contacts"
-        ? "Contacts"
-        : local && qa === "knowledge"
-          ? "Knowledge Base"
-          : local && qa === "handoff"
-            ? "Chatbot Builder"
-            : "Overview";
+    local && (qa === "workflows" || qa === "workflow-tests")
+      ? "Workflows"
+      : local && (qa === "inbox" || qa === "simulation")
+        ? "Unified Inbox"
+        : local && qa === "contacts"
+          ? "Contacts"
+          : local && qa === "knowledge"
+            ? "Knowledge Base"
+            : local && qa === "handoff"
+              ? "Chatbot Builder"
+              : "Overview";
   const handoff =
     start === "Chatbot Builder" && typeof bot === "string" ? bot : undefined;
   return (

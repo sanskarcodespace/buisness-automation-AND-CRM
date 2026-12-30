@@ -76,6 +76,44 @@ module.exports = async (db, uid, org, viewer, other) => {
     ).length,
     1,
   );
+  const { notifications } = require("../.test-build/board");
+  await a.rejects(notifications(q, uid, other), /denied/);
+  const probe = make("Lead follow-up");
+  probe.trigger = "Webhook";
+  probe.nodes = [
+    { ...probe.nodes[0], next: "qa-fail-once" },
+    node.parse({
+      id: "qa-fail-once",
+      type: "Notify",
+      value: "QA notification",
+      x: 240,
+      y: 80,
+    }),
+  ];
+  const qa = await save(probe);
+  const issued = await call({ kind: "rotate", ...qa });
+  await receive(q, issued.key, "qa", {});
+  await call({ kind: "revoke", id: qa.id, version: issued.version });
+  await a.rejects(receive(q, issued.key, "second", {}));
+  const env = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = "development";
+    await tick(db);
+    const failure = await run(qa.id);
+    a.equal(failure.state, "Failed");
+    await call({ kind: "retry", id: failure.id });
+    await tick(db);
+    a.equal((await run(qa.id)).state, "Completed");
+    const matches = async (user) =>
+      (await notifications(q, user, org)).filter(
+        (n) => n.body === "QA notification" && !n.seen,
+      );
+    a.equal((await matches(uid)).length, 1);
+    a.equal((await matches(viewer)).length, 0);
+  } finally {
+    if (env === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = env;
+  }
   const schedule = make("Lead follow-up");
   schedule.trigger = "Scheduled";
   schedule.at = new Date().toISOString();

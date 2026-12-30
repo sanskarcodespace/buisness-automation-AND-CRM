@@ -96,3 +96,9 @@ Owners and admins manage versioned drafts, pause and activate in Workflows. Deve
 Migration 202612300005_workflows queues committed Lead and BotThread events. Next Node instrumentation starts a four-second database worker. Keep a persistent Node server running for timers. One-time schedules use UTC, follow-ups use workspace time. Steps run under the activator’s current permissions with transactional checkpoints, row locks and suppression of recursive CRM triggers. Retry resumes the failed step. History shows the latest 80 workspace runs.
 
 POST /api/workflow accepts JSON with Authorization Bearer and Idempotency-Key. Generate or revoke a workflow-specific token in Connections. Only its hash persists. Use ?test=1 for preview. RELAY_WORKFLOW_GET_URLS defaults empty. Allow only fixed, idempotent public HTTPS text/HTML GET endpoints without credentials or redirects. No live n8n or channel connections.
+
+## Phase 7.1 — Workflow QA
+
+Read timezone-naive CRM timestamps as UTC instants before formatting in the workspace zone. The dashboard polls membership-scoped notifications every four seconds while visible and on focus, discarding reads that overlap a board mutation. Demo mode stays separate.
+
+Development owners and admins can open /dashboard?qa=workflow-tests on 127.0.0.1:3030. The controls create labelled workflows, send real local webhook requests with temporary keys, repeat an idempotency key, schedule a notification or inject one transient failure before a real retry. Remove test deletes the selected workflow and its runs. Delivered notifications remain in the workspace.

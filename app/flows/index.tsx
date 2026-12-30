@@ -28,6 +28,7 @@ import {
 } from "../lib/flow-model";
 import { message } from "../identity-client";
 import Canvas from "./canvas";
+import WorkflowTests from "./qa";
 import "./flow.css";
 type Reply = {
   flows: Flow[];
@@ -111,6 +112,11 @@ export default function Flows({ b }: { b: Board }) {
     );
   return (
     <section className="wf">
+      {process.env.NODE_ENV === "development" &&
+        location.host === "127.0.0.1:3030" &&
+        new URLSearchParams(location.search).get("qa") === "workflow-tests" && (
+          <WorkflowTests call={call} refresh={refresh} zone={b.profile.zone} />
+        )}
       {error && (
         <p role="alert">
           {error} <button onClick={() => location.reload()}>Reload</button>

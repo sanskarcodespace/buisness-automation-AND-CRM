@@ -24,7 +24,14 @@ module.exports = async function (db, uid, org, viewer, foreign) {
   const { id } = await call("save", lead);
   const open = () => call("profile", { id }),
     ref = async () => ({ id, version: (await open()).version });
-  a.equal((await open()).score, 93);
+  const profile = await open();
+  a.equal(profile.score, 93);
+  const [stored] = await q(
+    sql`SELECT to_char(created,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS stamp FROM "Contact" WHERE org=${org} AND id=${id}`,
+  );
+  a.equal(new Date(profile.created).toISOString(), stored.stamp);
+  a.equal(new Date(profile.events[0].created).toISOString(), stored.stamp);
+  a.equal(new Date(profile.history[0].created).toISOString(), stored.stamp);
   a.equal((await call("list")).count, 1);
   a.equal(
     (
@@ -38,7 +45,10 @@ module.exports = async function (db, uid, org, viewer, foreign) {
     ).count,
     1,
   );
-  for (const [search, expected] of [["designation", 0], ["Faridabad", 1]]) {
+  for (const [search, expected] of [
+    ["designation", 0],
+    ["Faridabad", 1],
+  ]) {
     const matches = await call("list", { filter: { ...initial, search } });
     a.equal(matches.count, expected);
   }

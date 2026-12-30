@@ -60,7 +60,10 @@ import { CalendarView, TaskForm, Tasks, fresh } from "./desk/tasks";
 import { Preferences, Palette, AstraPanel, Drawer } from "./desk/tools";
 import "./desk/dashboard.css";
 import { PipelineSummary, SalesSummary } from "./desk/sales-summary";
-const Flows = dynamic(() => import("./flows"), { ssr: false, loading: () => <div className="dp dskeleton">Opening workflows…</div> });
+const Flows = dynamic(() => import("./flows"), {
+  ssr: false,
+  loading: () => <div className="dp dskeleton">Opening workflows…</div>,
+});
 const Unified = dynamic(() => import("./mail"), {
   ssr: false,
   loading: () => <div className="dp dskeleton">Opening inbox…</div>,
@@ -224,6 +227,49 @@ export function Shell({
   }, [demo, b.org, page]);
   const pending = useRef(false);
   const refreshQueued = useRef(false);
+  const boardRevision = useRef(0);
+  useEffect(() => {
+    if (demo) return;
+    const control = new AbortController();
+    let reading = false;
+    async function sync() {
+      if (reading || document.hidden || pending.current) return;
+      const revision = boardRevision.current;
+      reading = true;
+      try {
+        const res = await fetch("/api/identity/notifications", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ org: b.org }),
+          signal: control.signal,
+        });
+        if (!res.ok) return;
+        const { notes } = await res.json();
+        if (control.signal.aborted || revision !== boardRevision.current)
+          return;
+        save((prev) =>
+          prev.org !== b.org ||
+          JSON.stringify(prev.notes) === JSON.stringify(notes)
+            ? prev
+            : { ...prev, notes },
+        );
+      } catch {
+        // Keep the last known state until connectivity returns.
+      } finally {
+        reading = false;
+      }
+    }
+    const timer = setInterval(sync, 4000);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("focus", sync);
+    void sync();
+    return () => {
+      control.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, [demo, b.org]);
   const current = b.list.find((w) => w.id === b.org)!;
   const end = range === 5 ? custom[1] : shift(today, range === 1 ? -1 : 0),
     start = range === 5 ? custom[0] : shift(end, 1 - [1, 1, 7, 30, 90][range]);
@@ -301,6 +347,7 @@ export function Shell({
       setDemo(d);
       return true;
     }
+    boardRevision.current++;
     pending.current = true;
     wait(true);
     try {

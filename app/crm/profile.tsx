@@ -755,11 +755,13 @@ export function Customer({
         <b>Communication history</b>
         {p.communications.map((v, i) => (
           <p key={i}>
-            {v.channel} · {v.message} · {v.date}
+            {v.channel} · {v.message} ·{" "}
+            {v.date?.length > 10 ? date(v.date) : v.date}
           </p>
         ))}
         <small>
-          Reply to website chats in Unified Inbox. Other channels are simulations.
+          Reply to website chats in Unified Inbox. Other channels are
+          simulations.
         </small>
       </div>
       <h3>Activity timeline</h3>

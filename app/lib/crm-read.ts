@@ -25,7 +25,7 @@ export const scope = ({ org, agent, uid }: Scope) =>
   sql`c.org=${org} AND (${!agent} OR c.owner=${uid})`;
 const dateIn = (col: Prisma.Sql, zone: string) =>
   sql`(${col} AT TIME ZONE 'UTC' AT TIME ZONE ${zone})`;
-export const refs = sql`c.id,c.email,c.phone,c.owner,c.archived,c.version,c.data,c.created,c.modified,c.score,c.status,c.stage,c.factors,c."stageName",c.amount,c."nextDate",c.won,c.wins,c.losses,c.opened,c.qualified`;
+export const refs = sql`c.id,c.email,c.phone,c.owner,c.archived,c.version,c.data,c.created AT TIME ZONE 'UTC' AS created,c.modified AT TIME ZONE 'UTC' AS modified,c.score,c.status,c.stage,c.factors,c."stageName",c.amount,c."nextDate",c.won,c.wins,c.losses,c.opened,c.qualified`;
 export async function list(s: Scope, raw: unknown, download = false) {
   const { q, org, uid, zone } = s;
   const {
@@ -111,7 +111,7 @@ export async function list(s: Scope, raw: unknown, download = false) {
     sql`SELECT name,data FROM "SavedFilter" WHERE org=${org} AND uid=${uid} ORDER BY name`,
   );
   const imports = await q(
-    sql`SELECT accepted,rejected,created FROM "ImportHistory" WHERE org=${org} AND actor=${uid} ORDER BY created DESC LIMIT 5`,
+    sql`SELECT accepted,rejected,created AT TIME ZONE 'UTC' AS created FROM "ImportHistory" WHERE org=${org} AND actor=${uid} ORDER BY created DESC LIMIT 5`,
   );
   const deals = pipeline
     ? await q<Deal & { total: number }>(
@@ -140,10 +140,10 @@ export async function profile(s: Scope, id: string) {
     sql`SELECT ${refs} FROM "CrmRows" c WHERE ${scope(s)} AND c.id<>${id} AND ((c.email<>'' AND c.email=${item.data.email.toLowerCase()}) OR (c.phone<>'' AND c.phone=${normalize(item.data.phone)})) LIMIT 10`,
   );
   const events = await q(
-    sql`SELECT e.created,e.body,coalesce(o.data->>'fullName',u.email,'Former member') actor FROM "CrmEvent" e LEFT JOIN "User" u ON e.actor=u.id LEFT JOIN "Onboarding" o ON o.uid=e.actor WHERE e.org=${org} AND e.contact=${id} ORDER BY e.created DESC`,
+    sql`SELECT e.created AT TIME ZONE 'UTC' AS created,e.body,coalesce(o.data->>'fullName',u.email,'Former member') actor FROM "CrmEvent" e LEFT JOIN "User" u ON e.actor=u.id LEFT JOIN "Onboarding" o ON o.uid=e.actor WHERE e.org=${org} AND e.contact=${id} ORDER BY e.created DESC`,
   );
   const notes = await q(
-    sql`SELECT body,created FROM "Note" WHERE org=${org} AND contact=${id} ORDER BY created DESC`,
+    sql`SELECT body,created AT TIME ZONE 'UTC' AS created FROM "Note" WHERE org=${org} AND contact=${id} ORDER BY created DESC`,
   );
   const deals = await q(
     sql`SELECT * FROM "Deal" WHERE org=${org} AND contact=${id} ORDER BY modified DESC`,
@@ -152,10 +152,10 @@ export async function profile(s: Scope, id: string) {
     sql`SELECT f.*,t.due,t.description,t.assignee,t.done,t.version FROM "FollowUp" f JOIN "Task" t ON t.id=f.task AND t.org=f.org WHERE f.org=${org} AND f.contact=${id} ORDER BY t.due,f.time`,
   );
   const history = await q(
-    sql`SELECT score,created,breakdown FROM "LeadScore" WHERE org=${org} AND contact=${id} ORDER BY created DESC`,
+    sql`SELECT score,created AT TIME ZONE 'UTC' AS created,breakdown FROM "LeadScore" WHERE org=${org} AND contact=${id} ORDER BY created DESC`,
   );
   const communications = await q(
-    sql`SELECT data->>'message' message,data->>'channel' channel,data->>'date' date FROM "Activity" WHERE org=${org} AND kind='conversation' AND data->>'contact'=${id} UNION ALL SELECT m->>'body','Website',coalesce(m->>'at',t.modified::text) FROM "BotThread" t CROSS JOIN LATERAL jsonb_array_elements(t.messages) AS m WHERE t.org=${org} AND t.contact=${id} AND (${!s.agent} OR t.assignee IS NULL OR t.assignee=${s.uid}) ORDER BY date DESC`,
+    sql`SELECT data->>'message' message,data->>'channel' channel,data->>'date' date FROM "Activity" WHERE org=${org} AND kind='conversation' AND data->>'contact'=${id} UNION ALL SELECT m->>'body','Website',coalesce(m->>'at',to_char(t.modified,'YYYY-MM-DD"T"HH24:MI:SS"Z"')) FROM "BotThread" t CROSS JOIN LATERAL jsonb_array_elements(t.messages) AS m WHERE t.org=${org} AND t.contact=${id} AND (${!s.agent} OR t.assignee IS NULL OR t.assignee=${s.uid}) ORDER BY date DESC`,
   );
   return {
     ...item,
@@ -180,7 +180,7 @@ export async function snapshot(s: Scope) {
     body: string;
     created: string;
   }>(
-    sql`SELECT c.id,c.data->>'name' name,e.body,e.created FROM "CrmEvent" e JOIN "Contact" c ON c.org=e.org AND c.id=e.contact WHERE ${scope(s)} AND c.merged IS NULL ORDER BY e.created DESC LIMIT 6`,
+    sql`SELECT c.id,c.data->>'name' name,e.body,e.created AT TIME ZONE 'UTC' AS created FROM "CrmEvent" e JOIN "Contact" c ON c.org=e.org AND c.id=e.contact WHERE ${scope(s)} AND c.merged IS NULL ORDER BY e.created DESC LIMIT 6`,
   );
   const upcoming = await q<{
     id: string;

@@ -2,7 +2,7 @@ import { workflows } from "../../../lib/flows";
 import { mail } from "../../../lib/mail";
 import { studio } from "../../../lib/studio";
 import { crm } from "../../../lib/crm";
-import { mutate } from "../../../lib/board";
+import { mutate, notifications } from "../../../lib/board";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import sharp from "sharp";
@@ -96,6 +96,7 @@ export async function POST(
         "finish",
         "logout-all",
         "board",
+        "notifications",
         "crm",
         "flows",
         "studio",
@@ -108,6 +109,11 @@ export async function POST(
         await q(sql`DELETE FROM "Session" WHERE uid=${u.uid} RETURNING uid`);
         await sessionCookie(null);
         return reply({ next: "/login" });
+      }
+      if (action === "notifications") {
+        if (!u.done) throw new Problem("Complete onboarding first.", 403);
+        await limit(q, "notifications:" + u.uid, 1800);
+        return reply({ notes: await notifications(q, u.uid, body.org) });
       }
       if (action === "flows") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);

@@ -51,6 +51,23 @@ async function notify(
     sql`INSERT INTO "Notification"(uid,org,key,body) SELECT ${uid},${org},${key},${body} WHERE NOT EXISTS(SELECT 1 FROM "UserPreference" WHERE uid=${uid} AND org=${org} AND NOT jsonb_exists(data,${category})) ON CONFLICT DO NOTHING RETURNING key`,
   );
 }
+function readNotes(q: Query, uid: string, org: string) {
+  return q<{
+    key: string;
+    body: string;
+    seen: boolean;
+    stamp: string;
+  }>(
+    sql`SELECT key,body,seen,to_char(created,'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS stamp FROM "Notification" WHERE org=${org} AND uid=${uid} ORDER BY created DESC,key`,
+  );
+}
+
+export async function notifications(q: Query, uid: string, workspace: unknown) {
+  const org = z.uuid().parse(workspace);
+  await authorize(q, uid, org, "read");
+  return readNotes(q, uid, org);
+}
+
 export async function board(q: Query, uid: string, requested?: string) {
   const base = await dashboard(q, uid, requested);
   const { org, profile } = base;
@@ -78,14 +95,7 @@ export async function board(q: Query, uid: string, requested?: string) {
   if (enabled.includes("Deadlines"))
     await q(sql`INSERT INTO "Notification"(uid,org,key,body)
  SELECT t.assignee,t.org,'follow:'||t.id,'Follow-up · '||t.title||' · '||t.due||' '||f.time FROM "Task" t JOIN "FollowUp" f ON t.org=f.org AND t.id=f.task WHERE t.org=${org} AND t.assignee=${uid} AND NOT t.done AND NOT f.cancelled AND f.reminder>=0 AND (nullif(t.due,'')||' '||f.time)::timestamp - f.reminder * interval '1 minute' <= (now() AT TIME ZONE ${profile.zone}) ON CONFLICT DO NOTHING RETURNING key`);
-  const notes = await q<{
-    key: string;
-    body: string;
-    seen: boolean;
-    stamp: string;
-  }>(
-    sql`SELECT key,body,seen,to_char(created,'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS stamp FROM "Notification" WHERE org=${org} AND uid=${uid} ORDER BY created DESC,key`,
-  );
+  const notes = await readNotes(q, uid, org);
   const [flags] = await q<{
     first: boolean;
     invited: boolean;

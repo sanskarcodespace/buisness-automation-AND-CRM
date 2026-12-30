@@ -507,8 +507,10 @@ export function Importer({
       <h3>Recent imports</h3>
       {ctx.result.imports.map((v, i) => (
         <small key={i}>
-          {v.created.slice(0, 10)} · {v.accepted} imported · {v.rejected}{" "}
-          skipped
+          {new Date(v.created).toLocaleDateString("en-IN", {
+            timeZone: ctx.b.profile.zone,
+          })}{" "}
+          · {v.accepted} imported · {v.rejected} skipped
         </small>
       ))}
     </fieldset>

@@ -170,6 +170,11 @@ function get(path, body, origin = "https://relay.example") {
   a.equal((await get("/dashboard?workspace=unauthorized")).status, 404);
   const { sql } = require("../.test-build/db");
   const [{ uid, org }] = await db.query(sql`SELECT uid,org FROM "Membership"`);
+  const delivered = await call("notifications", { org });
+  a.equal(delivered.status, 200);
+  a.ok(JSON.parse(delivered.text).notes.some(n => n.key === "welcome"));
+  a.equal((await call("notifications", { org: require("node:crypto").randomUUID() })).status, 403);
+  a.ok(!(await get("/dashboard?qa=workflow-tests")).text.includes("Workflow tests · Local development"));
   const task = {
     title: "Review case",
     description: "",

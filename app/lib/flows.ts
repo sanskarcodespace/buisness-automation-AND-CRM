@@ -36,6 +36,7 @@ type Job = {
   graph: Graph;
   step: string;
   payload: Payload;
+  logs: string[];
 };
 const json = JSON.stringify;
 const safe = (e: unknown) =>
@@ -225,7 +226,11 @@ export async function receive(
   const p = input.parse(body);
   if (test) {
     const g = graph.parse(w.graph);
-    try { check(g); } catch { throw new Problem("Finish connecting the workflow before testing."); }
+    try {
+      check(g);
+    } catch {
+      throw new Problem("Finish connecting the workflow before testing.");
+    }
     return preview(g, p);
   }
   const result = await q(
@@ -238,6 +243,13 @@ async function execute(q: Query, j: Job, provider: Provider) {
   const { org, actor, graph: g, payload: p } = j;
   await authorize(q, actor, org, "manage");
   const n = g.nodes.find((x) => x.id === j.step)!;
+  // Exercise the real rollback and retry path without contacting a provider.
+  if (
+    process.env.NODE_ENV === "development" &&
+    n.id === "qa-fail-once" &&
+    !j.logs.includes("Failed · QA transient failure")
+  )
+    throw new Problem("QA transient failure");
   const member = n.member || actor;
   await authorize(q, member, org, "read");
   const [c] = p.contact
