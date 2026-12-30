@@ -771,7 +771,7 @@ export default function Crm({ b, send, pipeline, initialId }: Props) {
       )}
       <div className="df">
         <small>
-          {count} records · Page {page + 1} of{" "}
+          {count} {count===1?"record":"records"} · Page {page + 1} of{" "}
           {Math.max(1, Math.ceil(count / size))}
         </small>
         <div className="dsp" />

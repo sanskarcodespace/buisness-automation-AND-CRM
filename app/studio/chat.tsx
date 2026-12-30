@@ -1,6 +1,12 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { Send, RotateCcw, X, MessageCircle } from "lucide-react";
+import {
+  downloadFile,
+  encodeFile,
+  extensions,
+  type Upload,
+} from "../lib/mail-model";
+import { Paperclip, Send, RotateCcw, X, MessageCircle } from "lucide-react";
 import {
   copy,
   post,
@@ -12,11 +18,23 @@ import {
   type Line,
 } from "../lib/bot-model";
 import "./chat.css";
-export function Transcript({ lines }: { lines: Line[] }) {
+export function Transcript({
+  lines,
+  download,
+}: {
+  lines: Line[];
+  download?: (id: string) => void;
+}) {
   return lines.map((m, i) => (
     <div key={i} className={"rb-line " + m.role}>
       {m.role === "Team" && <small>Team</small>}
-      {m.body}
+      {m.file && download ? (
+        <button type="button" onClick={() => download(m.file!.id)}>
+          <Paperclip size={14} /> {m.file.name} ↓
+        </button>
+      ) : (
+        m.body
+      )}
       {m.cite && (
         <small>
           {m.url ? (
@@ -96,25 +114,22 @@ export default function Chat({
   useEffect(() => {
     if (!bot || !token) return;
     let active = true;
-    const t = setInterval(
-      async () => {
-        if (document.hidden || lock.current) return;
-        try {
-          const next = await post<ChatResult>(path, {
-            bot,
-            token,
-            input: { poll: true },
-          });
-          if (active && !lock.current)
-            set((old) =>
-              old && old.messages.length > next.messages.length ? old : next,
-            );
-        } catch (e) {
-          if (active) fail((e as Error).message);
-        }
-      },
-      state === "Bot" ? 30000 : 5000,
-    );
+    const t = setInterval(async () => {
+      if (document.hidden || lock.current) return;
+      try {
+        const next = await post<ChatResult>(path, {
+          bot,
+          token,
+          input: { poll: true },
+        });
+        if (active && !lock.current)
+          set((old) =>
+            old && old.messages.length > next.messages.length ? old : next,
+          );
+      } catch (e) {
+        if (active) fail((e as Error).message);
+      }
+    }, 4000);
     return () => {
       active = false;
       clearInterval(t);
@@ -146,7 +161,7 @@ export default function Chat({
         } catch {}
       set(result);
       show(!!result.capture);
-      type("");
+      if (!input.attachment) type("");
     } catch (e) {
       fail((e as Error).message);
     } finally {
@@ -222,7 +237,22 @@ export default function Chat({
       </header>
       <div ref={log} className="rb-log" aria-live="polite">
         <div className="rb-line">{skin.greeting}</div>
-        <Transcript lines={data?.messages || []} />
+        <Transcript
+          lines={data?.messages || []}
+          download={
+            bot
+              ? async (file) => {
+                  try {
+                    downloadFile(
+                      await post<Upload>(path, { bot, token, file }),
+                    );
+                  } catch (e) {
+                    fail((e as Error).message);
+                  }
+                }
+              : undefined
+          }
+        />
         {state === "Bot" && !capture && (
           <div className="rb-options">
             {[
@@ -288,6 +318,32 @@ export default function Chat({
           if (draft.trim()) send({ text: draft });
         }}
       >
+        {bot && (
+          <label
+            title="Send PDF, TXT, JPEG or PNG · 500 KB"
+            className="rb-attach"
+          >
+            <Paperclip size={17} />
+            <input
+              type="file"
+              disabled={busy}
+              aria-label="Send attachment"
+              accept={extensions}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                try {
+                  const attachment = await encodeFile(file);
+                  if (confirm("Send " + file.name + " to the team?"))
+                    await send({ attachment });
+                } catch (e) {
+                  fail((e as Error).message);
+                }
+              }}
+            />
+          </label>
+        )}
         <input
           aria-label={l[11]}
           placeholder={l[11]}

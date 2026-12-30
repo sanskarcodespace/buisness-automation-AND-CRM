@@ -74,3 +74,9 @@ With the embedded development server running at http://127.0.0.1:3030, npm run q
 Resolve public IPv4 with the OS resolver and DNS fallback. Keep pinned addresses, HTTPS checks, size limits and per-redirect validation. On proxy-only development machines only the three exact HTTPS example.org, example.net and example.com root URLs may use the managed environment proxy without local DNS. Failed website sources show specific errors and can be retried in place. The original example.org source was successfully re-indexed and found via local search.
 
 On 127.0.0.1:3030 in development, /qa/widget/{published UUID} loads the real /relay.js script. Use the published bot's Widget tab to open it. Contacts, Conversations and Knowledge Base links use the authenticated dashboard. Visitor sessions persist on reload within the same tab and real submissions write to the local CRM. Production returns 404 for the QA page.
+
+## Phase 6 — Unified Inbox
+
+The inbox uses existing BotThread history and the published website widget. Migration 202612300004_inbox adds assignment, priority, status, labels, per-member read counters, separate internal notes, personal saved replies and thread-scoped files. Staff changes use the authenticated inbox action. Agents can handle unassigned or own chats, managers and above assign, viewers can read and update personal read state. Linked contacts follow CRM scope. Studio and inbox share handoff and reply logic.
+
+The open inbox polls every three seconds and the widget every four. WhatsApp, Instagram, Messenger and email simulations run in memory, separately from live data. No external delivery. Attachments support PDF, TXT, JPEG and PNG, 500 KB each and 12 per thread. CRM counts use singular/plural. Local QA routes are /dashboard?qa=inbox, /dashboard?qa=simulation and /qa/fixtures/Relay-hours.pdf or Relay-visits.txt. Keep fixtures out of production routes.

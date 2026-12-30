@@ -46,7 +46,7 @@ async function test() {
         );
         a.equal(
           (await next.query(sql`SELECT name FROM "_relay_versions"`)).length,
-          4,
+          5,
         );
       } finally {
         await next.close();

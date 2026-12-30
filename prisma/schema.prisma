@@ -66,6 +66,7 @@ model PasswordReset {
 }
 
 model Organisation {
+  snippets SavedReply[]
   bots Chatbot[]
   sources KnowledgeSource[]
   crmContact           Contact[]
@@ -479,6 +480,17 @@ model Passage {
   @@index([terms],type: Gin)
 }
 model BotThread {
+  assignee String?
+  priority String @default("Normal")
+  status String @default("Open")
+  labels String[] @default([])
+  notes Json @default("[]")
+  seen Json @default("{}")
+  inbound Int @default(0)
+  files InboxFile[]
+  @@unique([org,id])
+  @@index([org,modified])
+  @@index([org,assignee,status])
   id String @id
   org String
   bot String
@@ -491,4 +503,24 @@ model BotThread {
   modified DateTime @default(now())
   assistant Chatbot @relation(fields:[org,bot],references:[org,id],onDelete:Cascade)
   @@index([org,bot,modified])
+}
+
+model SavedReply {
+  id String @id
+  org String
+  uid String
+  title String
+  body String
+  workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade)
+  @@unique([org,uid,title])
+}
+
+model InboxFile {
+  id String @id
+  org String
+  thread String
+  name String
+  content String
+  conversation BotThread @relation(fields:[org,thread],references:[org,id],onDelete:Cascade)
+  @@index([org,thread])
 }

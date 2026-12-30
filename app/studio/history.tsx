@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { studio, type Thread } from "../lib/bot-model";
+import { downloadFile, type Upload } from "../lib/mail-model";
+import { post, studio, type Thread } from "../lib/bot-model";
 import { Transcript } from "./chat";
 export default function History({ org, id }: { org: string; id: string }) {
   const [list, set] = useState<Thread[]>([]),
@@ -96,7 +97,21 @@ export default function History({ org, id }: { org: string; id: string }) {
                   : "Assistant handling"}
             </h2>
             <div className="st-history">
-              <Transcript lines={selected.messages} />
+              <Transcript
+                lines={selected.messages}
+                download={async (file) => {
+                  try {
+                    downloadFile(
+                      await post<Upload>("/api/identity/inbox", {
+                        org,
+                        change: { kind: "file", file },
+                      }),
+                    );
+                  } catch (e) {
+                    fail((e as Error).message);
+                  }
+                }}
+              />
             </div>
             <form
               key={key}

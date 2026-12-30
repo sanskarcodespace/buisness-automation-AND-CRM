@@ -155,7 +155,7 @@ export async function profile(s: Scope, id: string) {
     sql`SELECT score,created,breakdown FROM "LeadScore" WHERE org=${org} AND contact=${id} ORDER BY created DESC`,
   );
   const communications = await q(
-    sql`SELECT data->>'message' message,data->>'channel' channel,data->>'date' date FROM "Activity" WHERE org=${org} AND kind='conversation' AND data->>'contact'=${id} ORDER BY created DESC`,
+    sql`SELECT data->>'message' message,data->>'channel' channel,data->>'date' date FROM "Activity" WHERE org=${org} AND kind='conversation' AND data->>'contact'=${id} UNION ALL SELECT m->>'body','Website',coalesce(m->>'at',t.modified::text) FROM "BotThread" t CROSS JOIN LATERAL jsonb_array_elements(t.messages) AS m WHERE t.org=${org} AND t.contact=${id} AND (${!s.agent} OR t.assignee IS NULL OR t.assignee=${s.uid}) ORDER BY date DESC`,
   );
   return {
     ...item,

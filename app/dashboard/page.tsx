@@ -21,18 +21,26 @@ export default async function Page({
   }
   const local = process.env.NODE_ENV === "development";
   const start =
-    local && qa === "contacts"
-      ? "Contacts"
-      : local && qa === "knowledge"
-        ? "Knowledge Base"
-        : local && qa === "handoff"
-          ? "Chatbot Builder"
-          : "Overview";
+    local && (qa === "inbox" || qa === "simulation")
+      ? "Unified Inbox"
+      : local && qa === "contacts"
+        ? "Contacts"
+        : local && qa === "knowledge"
+          ? "Knowledge Base"
+          : local && qa === "handoff"
+            ? "Chatbot Builder"
+            : "Overview";
   const handoff =
     start === "Chatbot Builder" && typeof bot === "string" ? bot : undefined;
   return (
     <Shell
-      key={data.org + start + (handoff ?? "")}
+      key={
+        data.org +
+        start +
+        (handoff ?? "") +
+        (local && qa === "simulation" ? "-sim" : "")
+      }
+      simulate={local && qa === "simulation"}
       start={start}
       handoff={handoff}
       email={user.email}

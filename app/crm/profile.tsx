@@ -759,7 +759,7 @@ export function Customer({
           </p>
         ))}
         <small>
-          Messaging is unavailable until an integration is connected.
+          Reply to website chats in Unified Inbox. Other channels are simulations.
         </small>
       </div>
       <h3>Activity timeline</h3>

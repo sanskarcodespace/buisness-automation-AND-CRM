@@ -106,6 +106,17 @@ module.exports = async (db, uid, org, viewer, foreign) => {
   await chat({ choice: "Handoff" }, token);
   const { threads } = await call("threads", { id: bot });
   assert.equal(threads[0].state, "Waiting");
+  await require("./mail.cjs")(
+    db,
+    org,
+    uid,
+    viewer,
+    foreign,
+    bot,
+    chat,
+    token,
+    threads[0].id,
+  );
   await call("reply", { id: threads[0].id, text: "Hello from the team" });
   assert.equal(
     (await chat({ poll: true }, token)).messages.at(-1).role,

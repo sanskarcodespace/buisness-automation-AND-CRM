@@ -1,3 +1,4 @@
+import { mail } from "./mail";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { sql, type Database, type Query } from "./db";
@@ -113,26 +114,13 @@ export async function studio(
   if (a.kind === "threads")
     return {
       threads: await q(
-        sql`SELECT id,messages,state,modified FROM "BotThread" WHERE org=${org} AND bot=${id.parse(a.id)} ORDER BY (state='Waiting') DESC,modified DESC LIMIT 100 OFFSET ${z
+        sql`SELECT id,messages,state,modified FROM "BotThread" WHERE org=${org} AND (${role !== "AGENT"} OR assignee IS NULL OR assignee=${uid}) AND bot=${id.parse(a.id)} ORDER BY (state='Waiting') DESC,modified DESC LIMIT 100 OFFSET ${z
           .int()
           .min(0)
           .parse(a.offset ?? 0)}::int`,
       ),
     };
-  if (a.kind === "reply" || a.kind === "resume") {
-    const line = {
-      role: "Team",
-      body:
-        a.kind === "reply"
-          ? z.string().trim().min(1).max(1200).parse(a.text)
-          : "",
-    };
-    const [r] = await q(
-      sql`UPDATE "BotThread" SET state=${line.body ? "Team" : "Bot"},messages=messages || ${JSON.stringify(line.body ? [line] : [])}::jsonb,modified=now() WHERE org=${org} AND id=${id.parse(a.id)} AND jsonb_array_length(messages)<150 RETURNING id`,
-    );
-    if (!r) throw new Problem("Conversation unavailable.");
-    return {};
-  }
+  if (a.kind === "reply" || a.kind === "resume") return mail(db, uid, org, a);
   return db.transaction(async (tx) => {
     await permit(tx);
     const key = a.id ? id.parse(a.id) : randomUUID();

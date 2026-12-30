@@ -227,6 +227,26 @@ function get(path, body, origin = "https://relay.example") {
   );
   a.ok(!result.text.includes("instructions"));
   console.log("PASS production studio, public widget and cited response");
+  const inbox = async (change) => {
+    const r = await call("inbox", { org, change });
+    a.equal(r.status, 200, r.text);
+    return JSON.parse(r.text);
+  };
+  const [thread] = (await inbox({ kind: "list" })).rows;
+  a.equal(thread.unread, 1);
+  await inbox({ kind: "note", id: thread.id, text: "Private annotation" });
+  await inbox({ kind: "reply", id: thread.id, text: "I can help." });
+  const updates = await get("/api/widget", {
+    bot,
+    token: JSON.parse(result.text).token,
+    input: { poll: true },
+  });
+  a.equal(JSON.parse(updates.text).messages.at(-1).body, "I can help.");
+  a.ok(!updates.text.includes("Private annotation"));
+  a.equal((await get("/qa/fixtures/Relay-hours.pdf")).status, 404);
+  console.log(
+    "PASS website to inbox, private notes, public reply and fixture isolation",
+  );
   const { blank } = require("../.test-build/crm-model");
   const crm = (change) => call("crm", { org, change });
   const contact = await crm({

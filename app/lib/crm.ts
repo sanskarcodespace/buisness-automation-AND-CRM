@@ -446,6 +446,7 @@ export async function crm(
         sql`"LeadScore"`,
         sql`"Task"`,
         sql`"FollowUp"`,
+        sql`"BotThread"`,
       ])
         await q(
           sql`UPDATE ${table} SET contact=${contact} WHERE org=${org} AND contact=${second.id} RETURNING contact`,

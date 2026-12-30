@@ -123,6 +123,8 @@ export type Source = {
   modified: string;
 };
 export type Line = {
+  at?: string;
+  file?: { id: string; name: string };
   role: "Team" | "Visitor" | "Bot";
   body: string;
   cite?: string;
@@ -148,6 +150,7 @@ export type ChatResult = {
   capture?: boolean;
 };
 export type Action = {
+  attachment?: import("./mail-model").Upload;
   text?: string;
   choice?: string;
   lead?: { name: string; email: string };

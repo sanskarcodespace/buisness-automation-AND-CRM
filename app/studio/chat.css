@@ -146,3 +146,24 @@
     font-size: 16px;
   }
 }
+.rb-attach {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  cursor: pointer;
+}
+.rb-attach input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.rb-attach:focus-within {
+  outline: 2px solid var(--rb);
+}
+.rb-line button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}

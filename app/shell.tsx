@@ -60,7 +60,14 @@ import { CalendarView, TaskForm, Tasks, fresh } from "./desk/tasks";
 import { Preferences, Palette, AstraPanel, Drawer } from "./desk/tools";
 import "./desk/dashboard.css";
 import { PipelineSummary, SalesSummary } from "./desk/sales-summary";
-const Studio = dynamic(() => import("./studio"), {ssr:false, loading:()=> <div className="dp dskeleton">Loading studio…</div>});
+const Unified = dynamic(() => import("./mail"), {
+  ssr: false,
+  loading: () => <div className="dp dskeleton">Opening inbox…</div>,
+});
+const Studio = dynamic(() => import("./studio"), {
+  ssr: false,
+  loading: () => <div className="dp dskeleton">Loading studio…</div>,
+});
 const Crm = dynamic(() => import("./crm"), {
   ssr: false,
   loading: () => <div className="dp dskeleton">Loading CRM…</div>,
@@ -154,7 +161,19 @@ function demoBoard(data: Board): Board {
     notes: [],
   };
 }
-export function Shell({ data, email,start:initialPage="Overview",handoff }: { data: Board; email: string;start?:string;handoff?:string }) {
+export function Shell({
+  data,
+  email,
+  start: initialPage = "Overview",
+  simulate = false,
+  handoff,
+}: {
+  data: Board;
+  email: string;
+  start?: string;
+  simulate?: boolean;
+  handoff?: string;
+}) {
   const router = useRouter();
   const [customer, target] = useState("");
   const [live, save] = useState(data),
@@ -176,6 +195,32 @@ export function Shell({ data, email,start:initialPage="Overview",handoff }: { da
     demo = !!sample,
     p = b.prefs,
     today = b.today;
+  const [inboxUnread, badge] = useState(0),
+    [conversation, jumpTo] = useState("");
+  useEffect(() => {
+    if (demo || page === "Unified Inbox") return;
+    let active = true;
+    async function check() {
+      if (document.hidden) return;
+      try {
+        const r = await fetch("/api/identity/inbox", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ org: b.org, change: { kind: "badge" } }),
+        });
+        if (r.ok) {
+          const result = await r.json();
+          if (active) badge(result.unread);
+        }
+      } catch {}
+    }
+    check();
+    const timer = setInterval(check, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [demo, b.org, page]);
   const pending = useRef(false);
   const refreshQueued = useRef(false);
   const current = b.list.find((w) => w.id === b.org)!;
@@ -215,6 +260,8 @@ export function Shell({ data, email,start:initialPage="Overview",handoff }: { da
       return;
     }
     target("");
+    if (page === "Unified Inbox" && !demo) void send({ kind: "refresh" });
+    jumpTo("");
     setPage(name);
     window.scrollTo({ top: 0, behavior: "instant" });
   }
@@ -376,8 +423,20 @@ export function Shell({ data, email,start:initialPage="Overview",handoff }: { da
     Tasks: <Tasks {...actions} short />,
     Inbox: (
       <Inbox
-        rows={stats.rows}
+        rows={
+          demo
+            ? stats.rows
+            : [
+                ...b.website.filter((v) => v.date >= start && v.date <= end),
+                ...stats.rows,
+              ]
+        }
         open={(v) => {
+          if (!demo && b.website.some((t) => t.id === v.id)) {
+            go("Unified Inbox");
+            jumpTo(v.id);
+            return;
+          }
           inspect(v);
           show("Conversation");
         }}
@@ -399,7 +458,8 @@ export function Shell({ data, email,start:initialPage="Overview",handoff }: { da
     filtered =
       overview ||
       (demo && page === "CRM Pipeline") ||
-      ["Analytics", "Unified Inbox"].includes(page);
+      page === "Analytics" ||
+      (demo && page === "Unified Inbox");
   const alert = error && (
     <div role="alert" className="derror">
       {error} <button onClick={() => location.reload()}>Reload latest</button>
@@ -446,7 +506,9 @@ export function Shell({ data, email,start:initialPage="Overview",handoff }: { da
                   name === "Tasks"
                     ? b.tasks.filter((t) => !t.done).length
                     : name === "Unified Inbox"
-                      ? stats.rows.filter((r) => !r.read).length
+                      ? demo
+                        ? stats.rows.filter((r) => !r.read).length
+                        : inboxUnread
                       : 0;
               return (
                 <button
@@ -717,9 +779,27 @@ export function Shell({ data, email,start:initialPage="Overview",handoff }: { da
           ) : page === "Calendar" ? (
             <CalendarView {...actions} />
           ) : page === "Unified Inbox" ? (
-            widgets.Inbox
-          ) : !demo && (page === "Chatbot Builder" || page === "Knowledge Base") ? (
-            <Studio handoff={page===initialPage?handoff:undefined} key={b.org+page} b={b} send={send} knowledge={page==="Knowledge Base"} />
+            demo ? (
+              widgets.Inbox
+            ) : (
+              <Unified
+                key={b.org}
+                b={b}
+                open={viewContact}
+                badge={badge}
+                simulate={simulate && !conversation}
+                start={conversation}
+              />
+            )
+          ) : !demo &&
+            (page === "Chatbot Builder" || page === "Knowledge Base") ? (
+            <Studio
+              handoff={page === initialPage ? handoff : undefined}
+              key={b.org + page}
+              b={b}
+              send={send}
+              knowledge={page === "Knowledge Base"}
+            />
           ) : !demo && (page === "Contacts" || page === "CRM Pipeline") ? (
             <Crm
               key={page + customer}

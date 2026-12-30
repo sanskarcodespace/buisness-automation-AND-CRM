@@ -1,4 +1,5 @@
 import { randomUUID, randomBytes, createHash } from "node:crypto";
+import { attach, upload } from "./mail";
 import { z } from "zod";
 import { sql, type Database, type Query } from "./db";
 import { limit, Problem } from "./auth";
@@ -23,6 +24,7 @@ export const local: AnswerProvider = {
 };
 export const action = z
   .object({
+    attachment: upload.optional(),
     choice: z.string().max(50).optional(),
     text: z.string().trim().min(1).max(500).optional(),
     lead: z
@@ -49,7 +51,17 @@ export async function respond(
   let capture = false;
   const say = (body: string) => messages.push({ role: "Bot", body });
   const ask = (body: string) => messages.push({ role: "Visitor", body });
-  if (input.lead) {
+  if (input.attachment) {
+    messages.push({
+      role: "Visitor",
+      body: input.attachment.name,
+      file: { name: input.attachment.name, id: randomUUID() },
+    });
+    if (state === "Bot") {
+      state = "Waiting";
+      say(labels[4]);
+    }
+  } else if (input.lead) {
     ask(input.lead.name + " · " + input.lead.email);
     say(labels[5]);
   } else if (input.text || input.choice) {
@@ -164,6 +176,9 @@ export async function live(db: Database, raw: unknown) {
       thread?.state || "Bot",
       input,
     );
+    const threadId = thread?.id ?? randomUUID();
+    for (const m of out.messages) m.at = new Date().toISOString();
+    const inbound = out.messages.filter((m) => m.role === "Visitor").length;
     const messages = [...(thread?.messages || []), ...out.messages];
     if (!out.messages.length) return { ...out, messages, token };
     if (messages.length > 120)
@@ -197,11 +212,19 @@ export async function live(db: Database, raw: unknown) {
     }
     if (thread)
       await q(
-        sql`UPDATE "BotThread" SET messages=${JSON.stringify(messages)}::jsonb,contact=${contact},node=${out.node},state=${out.state},modified=now() WHERE org=${org} AND bot=${bot} AND id=${thread.id} RETURNING id`,
+        sql`UPDATE "BotThread" SET inbound=inbound+${inbound}::int,status=CASE WHEN ${inbound > 0} THEN 'Open' ELSE status END,messages=${JSON.stringify(messages)}::jsonb,contact=${contact},node=${out.node},state=${out.state},modified=now() WHERE org=${org} AND bot=${bot} AND id=${thread.id} RETURNING id`,
       );
     else
       await q(
-        sql`INSERT INTO "BotThread"(id,secret,org,bot,messages,node,state,contact) VALUES(${randomUUID()},${hash},${org},${bot},${JSON.stringify(messages)}::jsonb,${out.node},${out.state},${contact}) RETURNING id`,
+        sql`INSERT INTO "BotThread"(id,inbound,secret,org,bot,messages,node,state,contact) VALUES(${threadId},${inbound}::int,${hash},${org},${bot},${JSON.stringify(messages)}::jsonb,${out.node},${out.state},${contact}) RETURNING id`,
+      );
+    if (input.attachment)
+      await attach(
+        q,
+        org,
+        threadId,
+        out.messages[0].file!.id,
+        input.attachment,
       );
     return { ...out, messages, token: key };
   });

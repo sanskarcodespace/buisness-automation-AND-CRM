@@ -55,8 +55,8 @@ export async function board(q: Query, uid: string, requested?: string) {
   const base = await dashboard(q, uid, requested);
   const { org, profile } = base;
   const today = localDay(profile.zone);
-  const members = await q<{ uid: string; name: string }>(
-    sql`SELECT m.uid,coalesce(nullif(o.data->>'fullName',''),u.email) as name FROM "Membership" m JOIN "User" u ON m.uid=u.id LEFT JOIN "Onboarding" o ON o.uid=m.uid WHERE m.org=${org} ORDER BY name`,
+  const members = await q<{ uid: string; name: string; canReply?: boolean }>(
+    sql`SELECT m.uid,(m.role<>'VIEWER') AS "canReply",coalesce(nullif(o.data->>'fullName',''),u.email) as name FROM "Membership" m JOIN "User" u ON m.uid=u.id LEFT JOIN "Onboarding" o ON o.uid=m.uid WHERE m.org=${org} ORDER BY name`,
   );
   const tasks = await q<Task>(
     sql`SELECT t.id,t.title,t.description,t.assignee,t.due,t.priority,t.done,t.version,t.contact,f.time FROM "Task" t LEFT JOIN "FollowUp" f ON f.org=t.org AND f.task=t.id WHERE t.org=${org} AND NOT coalesce(f.cancelled,false) AND (t.contact IS NULL OR ${base.role !== "AGENT"} OR t.assignee=${uid}) ORDER BY t.done,nullif(t.due,''),f.time,t.created DESC`,
@@ -95,6 +95,17 @@ export async function board(q: Query, uid: string, requested?: string) {
   }>(
     sql`SELECT EXISTS(SELECT 1 FROM "Invitation" WHERE org=${org}) invited, count(*) FILTER(WHERE kind='create')>0 AS first,count(*) FILTER(WHERE kind='channel_connected')>0 AS connected,(EXISTS(SELECT 1 FROM "KnowledgeSource" WHERE org=${org} AND state='Ready') OR count(*) FILTER(WHERE kind='knowledge_added')>0) AS knowledge,count(*) FILTER(WHERE kind='automation_created')>0 AS automation FROM "Activity" WHERE org=${org}`,
   );
+  const website = await q<Conversation>(
+    sql`SELECT t.id,coalesce(c.data->>'name','Visitor '||upper(left(t.id,5))) AS name,
+      'Website' AS channel,t.messages->-1->>'body' AS message,
+      to_char(t.modified AT TIME ZONE 'UTC' AT TIME ZONE ${profile.zone},'YYYY-MM-DD') AS "date",
+      extract(hour from t.modified AT TIME ZONE 'UTC' AT TIME ZONE ${profile.zone})::int AS "hour",
+      coalesce((t.seen->>${uid}::text)::int,0)>=t.inbound AS "read", t.state='Bot' AS ai,
+      0 AS seconds,-1 AS stage,0 AS value
+      FROM "BotThread" t LEFT JOIN "Contact" c ON c.id=t.contact AND c.org=t.org AND (${base.role !== "AGENT"} OR c.owner=${uid})
+      WHERE t.org=${org} AND (${base.role !== "AGENT"} OR t.assignee IS NULL OR t.assignee=${uid})
+      ORDER BY t.modified DESC LIMIT 100`,
+  );
   const records = await q<{ data: Conversation }>(
     sql`SELECT data FROM "Activity" WHERE org=${org} AND kind='conversation' ORDER BY created DESC`,
   );
@@ -113,6 +124,7 @@ export async function board(q: Query, uid: string, requested?: string) {
     tasks,
     notes,
     enabled,
+    website,
     records: records.map((r) => r.data),
     prefs: prefs?.data ?? standard,
     checks: [

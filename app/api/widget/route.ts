@@ -1,5 +1,6 @@
 import { database } from "../../lib/db";
 import { Problem } from "../../lib/auth";
+import { visitorFile } from "../../lib/mail";
 import { live } from "../../lib/chat";
 export async function POST(req: Request) {
   try {
@@ -13,16 +14,16 @@ export async function POST(req: Request) {
       const { value, done } = await stream.read();
       if (done) break;
       bytes += value.length;
-      if (bytes > 8000) {
+      if (bytes > 700000) {
         await stream.cancel();
         throw new Problem("Message too long.", 413);
       }
       chunks.push(value);
     }
-    const data = await live(
-      await database(),
-      JSON.parse(Buffer.concat(chunks).toString()),
-    );
+    const body = JSON.parse(Buffer.concat(chunks).toString());
+    const data = body?.file
+      ? await visitorFile(await database(), body)
+      : await live(await database(), body);
     return Response.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return Response.json(

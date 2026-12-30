@@ -1,3 +1,4 @@
+import { mail } from "../../../lib/mail";
 import { studio } from "../../../lib/studio";
 import { crm } from "../../../lib/crm";
 import { mutate } from "../../../lib/board";
@@ -76,7 +77,10 @@ export async function POST(
     )
       throw new Problem("Request rejected.", 403);
     const { action } = await params,
-      body = await read(req, action==="studio"?3000000:350000),
+      body = await read(
+        req,
+        action === "studio" ? 3000000 : action === "inbox" ? 700000 : 350000,
+      ),
       value = req.cookies.get(cookieName)?.value || "";
     if (action === "logout") {
       await sessionCookie(null);
@@ -85,7 +89,17 @@ export async function POST(
     }
     const db = await database(),
       q = db.query;
-    if (["save", "finish", "logout-all", "board", "crm", "studio"].includes(action)) {
+    if (
+      [
+        "save",
+        "finish",
+        "logout-all",
+        "board",
+        "crm",
+        "studio",
+        "inbox",
+      ].includes(action)
+    ) {
       const u = await current(q, value);
       if (!u) throw new Problem("Sign in again to continue.", 401);
       if (action === "logout-all") {
@@ -93,10 +107,18 @@ export async function POST(
         await sessionCookie(null);
         return reply({ next: "/login" });
       }
+      if (action === "inbox") {
+        if (!u.done) throw new Problem("Complete onboarding first.", 403);
+        const kind = (body.change as { kind?: string })?.kind;
+        if (kind === "list" || kind === "badge")
+          await limit(q, "inbox-read:" + u.uid, 1800);
+        else await limit(q, "inbox-write:" + u.uid, 300);
+        return reply(await mail(db, u.uid, body.org, body.change));
+      }
       await limit(q, "save:" + u.uid, 300);
       if (action === "studio") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);
-        return reply(await studio(db,u.uid,body.org,body.change));
+        return reply(await studio(db, u.uid, body.org, body.change));
       }
       if (action === "crm") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);
@@ -177,8 +199,9 @@ export async function POST(
       /^qa-[a-f0-9]{16}@relay\.test$/.test(address)
     ) {
       const { open } = await import("node:fs/promises");
-      const inbox = await open(`.relay/${address}/token`, "wx", 0o600)
-        .catch(() => null);
+      const inbox = await open(`.relay/${address}/token`, "wx", 0o600).catch(
+        () => null,
+      );
       if (!inbox) throw new Problem("Local QA inbox unavailable.", 403);
       try {
         const key = await signup(db, address, password.parse(body.password));
@@ -205,7 +228,10 @@ export async function POST(
         : "Check your inbox for a verification link. If already registered, sign in or request a new link.",
     });
   } catch (e) {
-    if (e instanceof z.ZodError && ["crm","studio"].includes((await params).action)) {
+    if (
+      e instanceof z.ZodError &&
+      ["crm", "studio", "inbox"].includes((await params).action)
+    ) {
       const issue = e.issues[0];
       return reply(
         { error: issue.path.join(" ") + " · " + issue.message },
