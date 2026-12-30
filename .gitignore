@@ -1,0 +1,15 @@
+node_modules
+.next
+.env*
+*.tsbuildinfo
+out
+screenshots/
+.relay-dev.log
+
+!.env.example
+.relay/
+.test-build/
+
+next-env.d.ts
+/AGENTS.md
+.DS_Store

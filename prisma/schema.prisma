@@ -1,0 +1,440 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MANAGER
+  AGENT
+  VIEWER
+}
+
+model User {
+  id           String             @id
+  email        String             @unique
+  password     String?
+  verified     DateTime?
+  superAdmin   Boolean            @default(false)
+  created      DateTime           @default(now())
+  sessions     Session[]
+  accounts     Account[]
+  memberships  Membership[]
+  progress     Onboarding?
+  verification VerificationToken?
+  reset        PasswordReset?
+  logs         AuditLog[]
+}
+
+model Account {
+  provider String
+  subject  String
+  uid      String
+  user     User   @relation(fields: [uid], references: [id], onDelete: Cascade)
+
+  @@id([provider, subject])
+  @@unique([uid, provider])
+}
+
+model Session {
+  hash    String   @id
+  uid     String
+  expires DateTime
+  created DateTime @default(now())
+  user    User     @relation(fields: [uid], references: [id], onDelete: Cascade)
+
+  @@index([uid])
+}
+
+model VerificationToken {
+  hash    String   @id
+  uid     String   @unique
+  expires DateTime
+  user    User     @relation(fields: [uid], references: [id], onDelete: Cascade)
+}
+
+model PasswordReset {
+  hash    String   @id
+  uid     String   @unique
+  expires DateTime
+  user    User     @relation(fields: [uid], references: [id], onDelete: Cascade)
+}
+
+model Organisation {
+  crmContact           Contact[]
+  crmPipelineStage     PipelineStage[]
+  crmCrmConfig         CrmConfig[]
+  crmLead              Lead[]
+  crmDeal              Deal[]
+  crmFollowUp          FollowUp[]
+  crmSavedFilter       SavedFilter[]
+  crmImportHistory     ImportHistory[]
+  crmCompany           Company[]
+  crmLeadSource        LeadSource[]
+  crmTag               Tag[]
+  crmCustomField       CustomField[]
+  crmNote              Note[]
+  crmCrmEvent          CrmEvent[]
+  crmAssignmentHistory AssignmentHistory[]
+  crmLeadScore         LeadScore[]
+  id                   String              @id
+  name                 String
+  slug                 String              @unique
+  created              DateTime            @default(now())
+  members              Membership[]
+  profile              BusinessProfile?
+  invites              Invitation[]
+  logs                 AuditLog[]
+  progress             Onboarding[]
+  tasks                Task[]
+  activities           Activity[]
+}
+
+model Membership {
+  crmContacts Contact[]
+  crmDeals    Deal[]
+  uid         String
+  org         String
+  role        Role         @default(VIEWER)
+  user        User         @relation(fields: [uid], references: [id], onDelete: Cascade)
+  workspace   Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+
+  tasks   Task[]
+  notes   Notification[]
+  layout  DashboardPreference?
+  options UserPreference?
+
+  @@id([uid, org])
+  @@index([org])
+}
+
+model BusinessProfile {
+  org       String       @id
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  data      Json
+}
+
+model Onboarding {
+  uid       String        @id
+  user      User          @relation(fields: [uid], references: [id], onDelete: Cascade)
+  data      Json
+  step      Int           @default(0)
+  version   Int           @default(0)
+  completed DateTime?
+  org       String?
+  workspace Organisation? @relation(fields: [org], references: [id])
+}
+
+model Invitation {
+  hash      String       @id
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  email     String
+  role      Role         @default(VIEWER)
+  expires   DateTime
+  accepted  DateTime?
+
+  @@unique([org, email])
+}
+
+model AuditLog {
+  id        String        @id
+  uid       String?
+  org       String?
+  user      User?         @relation(fields: [uid], references: [id], onDelete: SetNull)
+  workspace Organisation? @relation(fields: [org], references: [id], onDelete: SetNull)
+  event     String
+  created   DateTime      @default(now())
+
+  @@index([org, created])
+}
+
+model RateLimit {
+  key     String   @id
+  hits    Int
+  expires DateTime
+}
+
+model Task {
+  contact     String?
+  customer    Contact?     @relation(fields: [org, contact], references: [org, id], onDelete: Restrict)
+  follow      FollowUp?
+  id          String       @id
+  org         String
+  title       String
+  description String
+  due         String
+  priority    String
+  assignee    String
+  done        Boolean      @default(false)
+  version     Int          @default(0)
+  created     DateTime     @default(now())
+  workspace   Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  member      Membership   @relation(fields: [assignee, org], references: [uid, org], onDelete: Restrict)
+
+  @@unique([org, id])
+  @@index([org, contact])
+  @@index([org, done, due])
+  @@index([assignee, org])
+}
+
+model Notification {
+  uid     String
+  org     String
+  key     String
+  body    String
+  seen    Boolean    @default(false)
+  created DateTime   @default(now())
+  member  Membership @relation(fields: [uid, org], references: [uid, org], onDelete: Cascade)
+
+  @@id([uid, org, key])
+  @@index([uid, org, created])
+}
+
+model DashboardPreference {
+  uid    String
+  org    String
+  data   Json
+  member Membership @relation(fields: [uid, org], references: [uid, org], onDelete: Cascade)
+
+  @@id([uid, org])
+}
+
+model UserPreference {
+  uid    String
+  org    String
+  data   Json
+  member Membership @relation(fields: [uid, org], references: [uid, org], onDelete: Cascade)
+
+  @@id([uid, org])
+}
+
+model Activity {
+  id        String       @id
+  org       String
+  kind      String
+  data      Json
+  created   DateTime     @default(now())
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+
+  @@index([org, kind, created])
+}
+
+model Contact {
+  org                  String
+  workspace            Organisation        @relation(fields: [org], references: [id], onDelete: Cascade)
+  id                   String              @id
+  data                 Json
+  photo                String
+  email                String
+  phone                String
+  owner                String?
+  archived             Boolean             @default(false)
+  merged               String?
+  version              Int                 @default(0)
+  created              DateTime            @default(now())
+  modified             DateTime            @default(now())
+  rep                  Membership?         @relation(fields: [owner, org], references: [uid, org], onDelete: Restrict)
+  crmLead              Lead[]
+  crmDeal              Deal[]
+  crmNote              Note[]
+  crmCrmEvent          CrmEvent[]
+  crmAssignmentHistory AssignmentHistory[]
+  crmLeadScore         LeadScore[]
+  crmFollowUp          FollowUp[]
+  crmTask              Task[]
+
+  @@unique([org, id])
+  @@index([org, email])
+  @@index([org, phone])
+  @@index([org, owner, archived])
+  @@index([org, modified])
+}
+
+model PipelineStage {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  id        String
+  name      String
+  position  Int
+  leads     Lead[]
+  deals     Deal[]
+
+  @@id([org, id])
+  @@unique([org, name])
+}
+
+model CrmConfig {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  weights   Json
+  cursor    Int          @default(0)
+  version   Int          @default(0)
+
+  @@id([org])
+}
+
+model Lead {
+  org       String
+  workspace Organisation  @relation(fields: [org], references: [id], onDelete: Cascade)
+  contact   String
+  customer  Contact       @relation(fields: [org, contact], references: [org, id], onDelete: Cascade)
+  stage     String
+  score     Int
+  factors   Json
+  status    String
+  pipeline  PipelineStage @relation(fields: [org, stage], references: [org, id], onDelete: Restrict)
+
+  @@id([org, contact])
+  @@index([org, stage, score])
+}
+
+model Deal {
+  org         String
+  workspace   Organisation  @relation(fields: [org], references: [id], onDelete: Cascade)
+  contact     String
+  customer    Contact       @relation(fields: [org, contact], references: [org, id], onDelete: Cascade)
+  id          String        @id
+  name        String
+  stage       String
+  amount      Int
+  probability Int
+  closing     String
+  reason      String
+  owner       String
+  version     Int           @default(0)
+  modified    DateTime      @default(now())
+  pipeline    PipelineStage @relation(fields: [org, stage], references: [org, id], onDelete: Restrict)
+  rep         Membership    @relation(fields: [owner, org], references: [uid, org], onDelete: Restrict)
+
+  @@index([org, contact])
+  @@index([org, stage, closing])
+}
+
+model FollowUp {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  contact   String
+  customer  Contact      @relation(fields: [org, contact], references: [org, id], onDelete: Cascade)
+  task      String       @unique
+  time      String
+  reminder  Int
+  cancelled Boolean      @default(false)
+  linked    Task         @relation(fields: [org, task], references: [org, id], onDelete: Cascade)
+
+  @@id([org, task])
+  @@index([org, contact])
+}
+
+model SavedFilter {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  uid       String
+  name      String
+  data      Json
+
+  @@id([org, uid, name])
+}
+
+model ImportHistory {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  id        String       @id
+  actor     String
+  accepted  Int
+  rejected  Int
+  created   DateTime     @default(now())
+
+  @@index([org, created])
+}
+
+model Company {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  name      String
+
+  @@id([org, name])
+}
+
+model LeadSource {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  name      String
+
+  @@id([org, name])
+}
+
+model Tag {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  name      String
+
+  @@id([org, name])
+}
+
+model CustomField {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  name      String
+
+  @@id([org, name])
+}
+
+model Note {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  contact   String
+  customer  Contact      @relation(fields: [org, contact], references: [org, id], onDelete: Cascade)
+  id        String       @id
+  actor     String
+  created   DateTime     @default(now())
+  body      String
+
+  @@index([org, contact, created])
+}
+
+model CrmEvent {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  contact   String
+  customer  Contact      @relation(fields: [org, contact], references: [org, id], onDelete: Cascade)
+  id        String       @id
+  actor     String
+  created   DateTime     @default(now())
+  body      String
+
+  @@index([org, contact, created])
+}
+
+model AssignmentHistory {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  contact   String
+  customer  Contact      @relation(fields: [org, contact], references: [org, id], onDelete: Cascade)
+  id        String       @id
+  actor     String
+  created   DateTime     @default(now())
+  previous  String?
+  assigned  String?
+
+  @@index([org, contact, created])
+}
+
+model LeadScore {
+  org       String
+  workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
+  contact   String
+  customer  Contact      @relation(fields: [org, contact], references: [org, id], onDelete: Cascade)
+  id        String       @id
+  actor     String
+  created   DateTime     @default(now())
+  score     Int
+  breakdown Json
+
+  @@index([org, contact, created])
+}

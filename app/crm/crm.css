@@ -1,0 +1,363 @@
+.crm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  position: relative;
+  font-size: 13px;
+}
+.crm .ctoolbar {
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  gap: 8px;
+}
+.crm .csearch {
+  position: relative;
+  flex: 1 1 210px;
+  max-width: 410px;
+}
+.crm .csearch input {
+  width: 100%;
+  padding-left: 36px;
+  background: var(--canvas);
+}
+.csearch svg {
+  position: absolute;
+  left: 12px;
+  top: 11px;
+  color: var(--sub);
+}
+.cviews {
+  gap: 6px;
+}
+.cviews button,
+.cbulk .dbtn {
+  border-radius: 18px;
+  padding: 5px 12px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+}
+.cviews button:hover,
+.cbulk {
+  background: var(--wash);
+}
+.cbulk {
+  padding: 10px;
+  border-radius: 12px;
+}
+.ctable,
+.ckanban {
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  max-height: 70dvh;
+}
+.ctable {
+  background: var(--paper);
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+}
+.ctable table {
+  min-width: 100%;
+  table-layout: fixed;
+  text-align: left;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+.ctable th,
+.ctable td {
+  position: relative;
+  vertical-align: middle;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--edge);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ctable th {
+  position: sticky;
+  top: 0;
+  background: var(--canvas);
+  z-index: 1;
+  padding-block: 5px;
+  font-weight: 550;
+  font-size: 12px;
+  color: var(--sub);
+}
+.ctable :is(th, td):has(input) {
+  text-align: center;
+  padding-inline: 0;
+}
+.ctable input[type="checkbox"] {
+  cursor: pointer;
+  width: 18px;
+  height: 18px;
+}
+.ctable:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.ctable :is(th, td) button {
+  padding-inline: 2px;
+}
+.ctable td button > span:last-child {
+  min-width: 0;
+}
+.ctable td .dava {
+  flex-shrink: 0;
+}
+.ctable td button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
+.ctable td span:last-child,
+.ctable td small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ctable tr:hover,
+.ctable tr:has(input:checked) {
+  background: var(--wash);
+}
+.ctable tr {
+  cursor: pointer;
+}
+.ctable tbody tr:last-child td {
+  border-bottom: 0;
+}
+.cresize {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  cursor: col-resize;
+  width: 8px;
+  border-right: 1px solid var(--edge);
+  touch-action: none;
+}
+.cresize:hover {
+  background: var(--wash);
+}
+.ctier {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 16px;
+  display: inline-flex;
+  white-space: nowrap;
+}
+.ctier.Hot {
+  background: #fae5de;
+  color: #a13721;
+}
+.ctier.Warm {
+  background: #fff1cd;
+  color: #82530b;
+}
+.ctier.Cold {
+  background: #e5edff;
+  color: #365493;
+}
+.ckanban {
+  display: flex;
+  gap: 13px;
+  align-items: stretch;
+  padding-bottom: 14px;
+  scroll-snap-type: x proximity;
+}
+.clane {
+  flex: 0 0 min(268px, 90%);
+  border: 1px solid var(--edge);
+  border-top: 3px solid var(--accent);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--edge) 45%, var(--canvas));
+  padding: 13px;
+  scroll-snap-align: start;
+  min-height: 300px;
+  height: fit-content;
+}
+.clane:nth-child(2n) {
+  border-top-color: #788bd9;
+}
+.clane:nth-child(3n) {
+  border-top-color: #ce9658;
+}
+.clane .cline small {
+  border-radius: 8px;
+  padding: 3px 8px;
+  background: var(--paper);
+}
+.ccard {
+  margin-top: 10px;
+  background: var(--paper);
+  border-radius: 11px;
+  padding: 13px;
+  border: 1px solid var(--edge);
+  box-shadow: 0 2px 4px #072a2105;
+}
+.ccard[draggable="true"] {
+  cursor: grab;
+}
+.ccard:hover {
+  border-color: var(--accent);
+}
+.crm .ccard button {
+  display: grid;
+  gap: 7px;
+  text-align: left;
+  justify-content: stretch;
+  width: 100%;
+  margin-bottom: 10px;
+}
+.crm .ccard button:disabled {
+  opacity: 1;
+}
+.ccard svg {
+  display: inline-block;
+  color: var(--sub);
+}
+.ccard b {
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+.ccard select {
+  width: 100%;
+}
+.clist .ccard,
+.crm .clist .ccard button {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  justify-content: space-between;
+  margin: 0;
+}
+.clist .ccard {
+  margin-bottom: 8px;
+}
+.clist .ccard select {
+  max-width: 170px;
+}
+.crm .dmodal {
+  width: min(510px, 100%);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.crm .dmodal input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.crm .dmodal .df input[type="range"] {
+  width: 40%;
+  margin-left: auto;
+}
+.crm .dmodal input[type="file"] {
+  width: 100%;
+}
+.crm .dmodal .derror {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  padding: 10px;
+  z-index: 1;
+}
+.crm .dmodal textarea {
+  min-height: 90px;
+}
+.crm .dmodal img {
+  border-radius: 14px;
+}
+.crm .dmodal label:not(.df) {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.crm .cblock {
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 13px;
+  display: grid;
+  gap: 9px;
+}
+.crm details.cblock {
+  display: block;
+}
+.crm details.cblock[open] > *:not(summary) {
+  margin-top: 11px;
+}
+.cblock summary {
+  font-weight: 600;
+  display: list-item;
+}
+.cline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: right;
+}
+.cline small {
+  text-align: left;
+}
+.ctimeline {
+  border-left: 2px solid var(--accent);
+  padding: 4px 12px;
+  white-space: pre-wrap;
+}
+.ctimeline small {
+  display: block;
+  margin-top: 4px;
+}
+.ctoast {
+  position: fixed;
+  z-index: 20;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: var(--fg);
+  color: var(--paper);
+  box-shadow: var(--shadow);
+  max-width: 80vw;
+}
+@media (max-width: 760px) {
+  .crm .csearch {
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .crm .dmodal input:not([type="checkbox"]),
+  .crm .csearch input,
+  .crm .dmodal select,
+  .crm .dmodal textarea {
+    font-size: 16px;
+  }
+  .crm .clist .ccard button,
+  .clist .ccard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .clist .ccard select {
+    max-width: 100%;
+  }
+  .crm .dmodal .dinside {
+    padding: 16px;
+  }
+  .ctable {
+    max-height: 62dvh;
+  }
+  .ctable button {
+    min-height: 44px;
+  }
+  .ctable td button > span:last-child {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ctable td:not(:has(button)) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

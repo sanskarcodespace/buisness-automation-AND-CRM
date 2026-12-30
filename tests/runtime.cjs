@@ -1,0 +1,245 @@
+// Real Next.js production handler over an in-process HTTP connection. No port binding.
+process.env.NODE_ENV = "production";
+process.env.APP_ORIGIN = "https://relay.example";
+for (const key of [
+  "DATABASE_URL",
+  "AUTH_GOOGLE_ID",
+  "AUTH_GOOGLE_SECRET",
+  "AUTH_SECRET",
+  "RESEND_API_KEY",
+  "MAIL_FROM",
+])
+  process.env[key] = "";
+const next = require("next"),
+  http = require("node:http"),
+  { duplexPair } = require("node:stream"),
+  a = require("node:assert/strict");
+const app = next({ dev: false, hostname: "relay.example", port: 443 });
+const handler = app.getRequestHandler();
+const server = http.createServer(handler);
+let cookie = "";
+function get(path, body, origin = "https://relay.example") {
+  return new Promise((resolve, reject) => {
+    const [client, host] = duplexPair();
+    for (const stream of [client, host])
+      Object.assign(stream, {
+        setTimeout() {
+          return this;
+        },
+        setNoDelay() {
+          return this;
+        },
+        setKeepAlive() {
+          return this;
+        },
+        ref() {},
+        unref() {},
+        remoteAddress: "127.0.0.1",
+        encrypted: true,
+      });
+    server.emit("connection", host);
+    const req = http.request(
+      {
+        hostname: "relay.example",
+        path,
+        method: body ? "POST" : "GET",
+        headers: {
+          origin,
+          cookie,
+          "Content-Type": "application/json",
+          connection: "close",
+        },
+        createConnection: () => client,
+      },
+      (res) => {
+        let text = "";
+        res.on("data", (c) => (text += c));
+        res.on("end", () =>
+          resolve({ status: res.statusCode, headers: res.headers, text }),
+        );
+      },
+    );
+    req.on("error", reject);
+    req.end(body && JSON.stringify(body));
+  });
+}
+(async () => {
+  await app.prepare();
+  for (const [route, title] of Object.entries({
+    "/": "Turn every conversation",
+    "/login": "Welcome back",
+    "/signup": "Create your account",
+    "/forgot-password": "Forgot your password",
+    "/reset-password": "Choose a new password",
+    "/verify-email": "Verify your email",
+  })) {
+    const r = await get(route);
+    a.equal(r.status, 200, route);
+    a.ok(r.text.includes(title), route);
+    if (route === "/")
+      for (const marker of [
+        'id="builder"',
+        'id="knowledge"',
+        'id="inbox"',
+        'id="crm"',
+        'id="pricing"',
+        'id="roi"',
+        "Ask Astra",
+      ])
+        a.ok(r.text.includes(marker), marker);
+  }
+  for (const path of ["/onboarding", "/dashboard"]) {
+    const r = await get(path);
+    a.equal(r.status, 307);
+    a.equal(r.headers.location, "/login");
+  }
+  a.equal(
+    (await get("/api/identity/login", {}, "https://invalid.example")).status,
+    403,
+  );
+  a.equal((await get("/api/auth/csrf")).status, 503);
+  const { signup, requestLink } = require("../.test-build/auth");
+  const { defaults } = require("../.test-build/fields");
+  const { embedded } = require("../.test-build/db");
+  process.env.NODE_ENV = "test";
+  const db = await embedded(true);
+  process.env.NODE_ENV = "production";
+  globalThis.relayDB = Promise.resolve(db);
+  const email = "runtime@example.com",
+    password = "runtime-test-phrase";
+  const call = (name, data) => get("/api/identity/" + name, data);
+  const v = await signup(db, email, password);
+  a.equal((await call("signup", { email, password })).status, 503);
+  const verified = await call("verify", { token: v });
+  a.equal(verified.status, 200, verified.text);
+  const accept = (r) => {
+    const raw = r.headers["set-cookie"][0];
+    a.ok(
+      raw.includes("HttpOnly") &&
+        raw.includes("Secure") &&
+        raw.includes("SameSite=lax"),
+    );
+    cookie = raw.split(";")[0];
+  };
+  accept(verified);
+  a.equal((await get("/dashboard")).headers.location, "/onboarding");
+  const initial = await get("/onboarding");
+  a.equal(initial.status, 200);
+  const wizard = initial.text.match(/<form[^>]*>[\s\S]*?<\/form>/)?.[0];
+  a.ok(wizard);
+  a.match(wizard, /<fieldset[^>]* disabled/);
+  a.match(
+    wizard,
+    /<button(?=[^>]*type="button")(?=[^>]* disabled)[^>]*>Continue/,
+  );
+  a.doesNotMatch(wizard, /type="submit"/);
+  a.equal((await call("logout", {})).status, 200);
+  a.equal((await get("/onboarding")).status, 307);
+  a.equal((await call("login", { email, password: "bad" })).status, 401);
+  const signed = await call("login", { email, password, remember: true });
+  accept(signed);
+  a.ok(signed.headers["set-cookie"][0].includes("Max-Age=2592000"));
+  const data = {
+    ...defaults,
+    fullName: "Test Person",
+    business: "Sample Shop",
+    industry: "Fitness",
+    goals: ["Generate leads"],
+    channels: ["WhatsApp"],
+    workspace: "Sample HQ",
+    slug: "sample-hq",
+  };
+  a.equal((await call("save", { data, step: 2, version: 0 })).status, 200);
+  a.equal((await call("save", { data, step: 0, version: 0 })).status, 409);
+  a.ok(
+    (await get("/onboarding")).text.includes("What would you like to achieve"),
+  );
+  a.equal((await call("finish", { data, step: 5, version: 1 })).status, 200);
+  a.equal((await get("/onboarding")).headers.location, "/dashboard");
+  a.ok((await get("/dashboard")).text.includes("Sample Shop"));
+  a.equal((await get("/dashboard?workspace=unauthorized")).status, 404);
+  const { sql } = require("../.test-build/db");
+  const [{ uid, org }] = await db.query(sql`SELECT uid,org FROM "Membership"`);
+  const task = {
+    title: "Review case",
+    description: "",
+    done: false,
+    due: "2028-04-21",
+    priority: "High",
+    assignee: uid,
+  };
+  const create = await call("board", { org, change: { kind: "create", task } });
+  a.equal(create.status, 200);
+  a.equal(JSON.parse(create.text).tasks[0].title, task.title);
+  a.equal(
+    (
+      await call("board", {
+        org,
+        change: { kind: "create", task: { ...task, due: "2028-02-31" } },
+      })
+    ).status,
+    400,
+  );
+  a.equal(
+    (
+      await call("board", {
+        org: require("node:crypto").randomUUID(),
+        change: { kind: "refresh" },
+      })
+    ).status,
+    403,
+  );
+  a.ok((await get("/dashboard")).text.includes(task.title));
+  const { blank } = require("../.test-build/crm-model");
+  const crm = (change) => call("crm", { org, change });
+  const contact = await crm({
+    kind: "save",
+    data: { ...blank, name: "Runtime customer", phone: "9876543210" },
+    owner: uid,
+    stage: "new",
+    status: "Open",
+    factors: [80, 90, 80, 90, 90, 90],
+  });
+  a.equal(contact.status, 200, contact.text);
+  const cid = JSON.parse(contact.text).id;
+  const customer = await crm({ kind: "profile", id: cid });
+  a.equal(JSON.parse(customer.text).data.name, "Runtime customer");
+  a.equal(
+    JSON.parse((await crm({ kind: "ask", question: "Show my hot leads" })).text)
+      .answer,
+    "Runtime customer",
+  );
+  a.equal(JSON.parse((await crm({ kind: "list" })).text).count, 1);
+  a.equal(
+    (
+      await call("crm", {
+        org: require("node:crypto").randomUUID(),
+        change: { kind: "export" },
+      })
+    ).status,
+    403,
+  );
+  a.equal((await get("/dashboard")).status, 200);
+  console.log(
+    "PASS authenticated CRM endpoints, assistant and cross-organisation denial",
+  );
+  const reset = await requestLink(db, email, true);
+  a.equal(
+    (await call("reset", { token: reset, password: "new-test-phrase" })).status,
+    200,
+  );
+  a.equal((await get("/dashboard")).headers.location, "/login");
+  a.equal((await crm({ kind: "list" })).status, 401);
+  await db.close();
+  console.log(
+    "PASS authenticated routes: verification, cookies, login, logout, progress, onboarding, dashboard access, reset revocation",
+  );
+  console.log(
+    "PASS Next.js handler: six public pages, homepage markers, protected redirects, origin checks, OAuth unavailable",
+  );
+})()
+  .then(() => process.exit(0))
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });

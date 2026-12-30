@@ -1,0 +1,197 @@
+import { crm } from "../../../lib/crm";
+import { mutate } from "../../../lib/board";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import sharp from "sharp";
+import { database, sql } from "../../../lib/db";
+import { email, token, password } from "../../../lib/fields";
+import {
+  signup,
+  requestLink,
+  consume,
+  limit,
+  login,
+  logout,
+  Problem,
+  current,
+} from "../../../lib/auth";
+import { save } from "../../../lib/workspace";
+import { cookieName, origin, sessionCookie } from "../../../lib/server";
+const reply = (obj: object, status = 200) =>
+  NextResponse.json(obj, { status, headers: { "Cache-Control": "no-store" } });
+async function read(req: NextRequest) {
+  const reader = req.body?.getReader();
+  if (!reader) throw new Problem("Missing data.");
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > 350000) {
+      await reader.cancel();
+      throw new Problem("Image or form is too large.", 413);
+    }
+    chunks.push(value);
+  }
+  return z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(Buffer.concat(chunks).toString()));
+}
+async function deliver(address: string, key: string, reset: boolean) {
+  const link =
+    origin() + (reset ? "/reset-password" : "/verify-email") + "#token=" + key;
+  const subject = reset ? "Reset your password" : "Verify your email";
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + process.env.RESEND_API_KEY,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: process.env.MAIL_FROM,
+      to: address,
+      subject,
+      text:
+        subject +
+        " using this private link: " +
+        link +
+        "\nExpires in " +
+        (reset ? "30 minutes." : "24 hours."),
+    }),
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+  if (!r?.ok)
+    throw new Problem("Email delivery failed. Request a fresh link.", 503);
+}
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ action: string }> },
+) {
+  try {
+    if (
+      req.headers.get("origin") !== origin() ||
+      req.headers.get("content-type")?.split(";")[0] !== "application/json"
+    )
+      throw new Problem("Request rejected.", 403);
+    const { action } = await params,
+      body = await read(req),
+      value = req.cookies.get(cookieName)?.value || "";
+    if (action === "logout") {
+      await sessionCookie(null);
+      if (value) await logout((await database()).query, value);
+      return reply({ next: "/login" });
+    }
+    const db = await database(),
+      q = db.query;
+    if (["save", "finish", "logout-all", "board", "crm"].includes(action)) {
+      const u = await current(q, value);
+      if (!u) throw new Problem("Sign in again to continue.", 401);
+      if (action === "logout-all") {
+        await q(sql`DELETE FROM "Session" WHERE uid=${u.uid} RETURNING uid`);
+        await sessionCookie(null);
+        return reply({ next: "/login" });
+      }
+      await limit(q, "save:" + u.uid, 300);
+      if (action === "crm") {
+        if (!u.done) throw new Problem("Complete onboarding first.", 403);
+        return reply(await crm(db, u.uid, body.org, body.change));
+      }
+      if (action === "board") {
+        if (!u.done) throw new Problem("Complete onboarding first.", 403);
+        return reply(await mutate(db, u.uid, body.org, body.change));
+      }
+      const data = z.record(z.string(), z.unknown()).parse(body.data);
+      for (const k of ["logo", "photo"])
+        if (data[k]) {
+          const b = z
+            .string()
+            .max(150000)
+            .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/)
+            .parse(data[k]);
+          const info = await sharp(Buffer.from(b.split(",")[1], "base64"), {
+            limitInputPixels: 256 * 256,
+          })
+            .metadata()
+            .catch(() => null);
+          if (info?.format !== "webp" || info.width > 256 || info.height > 256)
+            throw new Problem("Choose a valid photo.");
+        }
+      return reply(
+        await save(
+          db,
+          u.uid,
+          z.number().int().parse(body.version),
+          z.number().int().parse(body.step),
+          data,
+          action === "finish",
+        ),
+      );
+    }
+    if (
+      !["signup", "login", "resend", "forgot", "reset", "verify"].includes(
+        action,
+      )
+    )
+      return reply({}, 404);
+    const ip =
+      process.env.TRUST_PROXY === "1"
+        ? req.headers.get("x-real-ip") || "unknown"
+        : "local";
+    await limit(q, "ip:" + ip + ":" + action, 60);
+    if (action === "verify" || action === "reset") {
+      const s = await consume(
+        db,
+        token.parse(body.token),
+        action === "reset" ? password.parse(body.password) : undefined,
+      );
+      await sessionCookie(s);
+      return reply({ next: s ? "/onboarding" : "/login?changed=1" });
+    }
+    const address = email.parse(body.email);
+    await limit(q, action + ":" + address, action === "login" ? 10 : 4);
+    if (action === "login") {
+      const s = await login(
+        db,
+        address,
+        z.string().min(1).max(128).parse(body.password),
+        body.remember === true,
+      );
+      await sessionCookie(s);
+      return reply({
+        next: (await current(q, s.value))?.done ? "/dashboard" : "/onboarding",
+      });
+    }
+    if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM)
+      throw new Problem(
+        "Email delivery is not configured. No link was sent.",
+        503,
+      );
+    const reset = action === "forgot";
+    const key =
+      action === "signup"
+        ? await signup(db, address, password.parse(body.password))
+        : await requestLink(db, address, reset);
+    if (key) await deliver(address, key, reset);
+    return reply({
+      message: reset
+        ? "If eligible, a reset link will arrive shortly."
+        : "Check your inbox for a verification link. If already registered, sign in or request a new link.",
+    });
+  } catch (e) {
+    if (e instanceof z.ZodError && (await params).action === "crm") {
+      const issue = e.issues[0];
+      return reply(
+        { error: issue.path.join(" ") + " · " + issue.message },
+        400,
+      );
+    }
+    if (e instanceof Problem) return reply({ error: e.message }, e.status);
+    if (e instanceof z.ZodError || e instanceof SyntaxError)
+      return reply({ error: "Check the fields or request a new link." }, 400);
+    return reply(
+      { error: "Service unavailable. Please try again later." },
+      503,
+    );
+  }
+}

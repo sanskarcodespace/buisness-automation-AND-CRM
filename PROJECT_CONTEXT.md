@@ -1,0 +1,58 @@
+# Relay
+Local main branch for sanskarcodespace/buisness-automation-AND-CRM. Read this before each phase. Keep edits targeted and update relevant sections. No pushes, deployments or future phases without explicit instructions.
+
+## Architecture
+Next App Router, TypeScript, Tailwind, Lucide and Motion (framer-motion). Local Onest font. Static homepage with a Next.js Node runtime for identity and protected routes. app/data.ts holds brand, sample records, menus and plans (provisional annual discount 20%). app/page.tsx handles navigation and previews, inbox.tsx holds the shared inbox component, demos.tsx loads product simulations, builder.tsx holds workflow and knowledge setup, sales.tsx handles ROI, plans and Astra. Tokens in style.css.
+
+## Phase 1
+Marketing homepage implemented. Fictional data and tab-local state only. No telephony, credentials, billing, backend or external messaging. Keep any future provider replaceable. Third-party self-hosted n8n requires access and licensing review.
+
+## Phase 1.1 — autonomous verification
+Keep the same checkout. Read this first and update after every phase. Run npm run verify autonomously, install missing dependencies, reuse or start Relay on 127.0.0.1:3030 and keep it running where supported. Inspect the six real Playwright widths (1440,1280,1024,768,390,375), full and viewport screenshots, menus, forms, animations, demos, errors and regressions. Fix and rerun. Never report simulated or blocked checks as successful. No routine commands or ZIP handoffs to user. Keep reports short with explicit implementation/browser/desktop/mobile/build status, preview, screenshots and blockers. No GitHub pushes, public deployment, n8n or new phases without instruction.
+
+Managed Mac shell blocks even standalone Node loopback listen (EPERM), Chrome launch (SIGABRT) and external DNS. Production build, tsc and lint passed. Offline HTML packaged from same page components, compiled CSS and embedded Onest font. Browser visuals and interaction verification remain pending in a local session permitting loopback and Chrome child processes.
+
+### Phase 1.1 connected Chrome
+Standalone Relay-Preview-1.1.html in Library (libfile_7612e71f10108191a589beee5ebf60e4) rendered in connected Chrome. Corrected white background, narrow hero typography and workflow autofit. No page or canvas overflow measured at six widths. Checked mobile navigation, builder zoom, CRM pipeline and score (77), ROI (₹147,501 net), yearly pricing and Astra reply. Captured desktop/mobile previews but native file export timed out. TypeScript and lint passed. Next.js runtime and full suite remain unverified. No rebuild per request.
+
+
+## Phase 2 — identity and onboarding
+Auth.js Core handles Google. app/lib/auth.ts handles credentials, scrypt, expiring single-use links and revocable database sessions. app/lib/server.ts guards pages. Prisma schema and migrations target PostgreSQL, with PGlite for development and separate in-memory tests. Configuration is in README.md and .env.example. Server-side workspace queries enforce memberships. Only creation of a fresh organisation grants ownership. Platform authority is separate.
+
+Account pages, six-step wizard with versioned autosave and local assistant preview, and dashboard shell are implemented. Homepage CTAs route to login and signup. No live channel integrations.
+
+Passed TypeScript, ESLint, production build, backend security tests and in-process Next.js handler checks including homepage markers. Connected Chrome tested Relay-Phase-2.html (Library libfile_31d5e8cbb0008191958d21372c9b21dc), six widths, all steps, Hinglish reply and dashboard controls. Preview uses sample data. Desktop/mobile captures inspected in-session only. Pending live browser regression due to loopback restriction, standard PostgreSQL connection, Resend and Google credentials. No Phase 3 work.
+
+## Phase 2.1 — source handover
+Default greetings follow English, Hindi or Hinglish. Onboarding drafts retain manual greetings via customWelcome. TypeScript and focused greeting checks passed. Source archive excludes dependencies, local data, generated files and secrets.
+
+## Phase 2.2 — security and stability
+Updated Auth.js Core 0.41.3, Next and eslint-config-next 16.5.3, Sharp 0.35.6 and Zod 4.6.7. Removed redundant tarball pins and regenerated the lock without installed modules. npm audit reported zero vulnerabilities. ESLint 9 carries a deprecation warning.
+Wizard disables fields and navigation until hydration and locks movement during writes. Production handler regressions cover inert server markup and stale save rejection. Clean Apple Silicon npm ci, production build (exit 0), TypeScript, lint, backend and in-process runtime passed. Linux x64 dependencies resolved on macOS with lifecycle scripts disabled for that cross-platform check only. Native Linux and browser timing checks remain with independent QA.
+
+## Phase 3 — customer dashboard
+app/shell.tsx and app/desk provide overview, split-out Recharts views, task calendar, workspace search, setup progress, settings and local Astra. Widget order, visibility, theme, density and notification preferences are scoped by user and workspace. Demo mode is memory-only. Real workspaces start without customer activity. Messaging, CRM management and upcoming modules remain unconnected. Activity rows supply analytics when present. Deadline notices are evaluated on dashboard reads and mutations.
+
+app/lib/board.ts handles the authenticated board action using membership checks, task versions and transactions. Managers and above assign or delete. Agents manage their own work. Viewers have read-only task access. Prisma migration 202612300001_dashboard adds five tables. PGlite tracks ordered migrations and recognises legacy identity databases.
+
+Verified local development migration, legacy upgrade and reopen, isolated task lifecycle and permissions, analytics, TypeScript and lint. Extensive browser QA remains independent.
+
+Clean production build and in-process Next.js checks passed, including redirects, persistence, invalid dates and tenant denial. Keep loading placeholders within protected content so redirects happen before streaming.
+
+## Phase 3.1 — independent QA corrections
+Deadline reminders retain read state and timestamps during description, title and priority edits. Title changes update the existing body. Only schedule, assignee or completion transitions and deletion retire the old reminder. Default setup pairs with tasks and isolated widgets span the row without reordering saved layouts. Astra uses a safe-area-aware mobile toolbar button and correct completed-task plurals.
+Passed reminder lifecycle and widget-order regressions, backend, migration, analytics, production handler, TypeScript, lint and production build. Mobile visuals await independent QA.
+
+## Phase 4 — CRM and lead management
+
+Contacts and CRM Pipeline now load app/crm inside the existing dashboard. The authenticated identity route delegates to app/lib/crm.ts for transactional changes and crm-read.ts for scoped lists, profiles, reporting and local Astra answers. Migration 202612300002_crm initializes stages for existing and future workspaces. Keep the SQL reporting view and initialization trigger when changing the Prisma schema.
+
+One lead per contact, multiple deals, version-checked writes, saved views, assignment, merge history, CSV, optional property fields and configurable rule scoring. Follow-ups link to tasks, calendar and deduplicated in-app reminders on refresh. README covers permissions, contact-cohort metrics and import limits. Demo data stays separate.
+
+Tests cover CRM, role and tenant boundaries, upgrade/reopen, analytics and authenticated Next.js requests. Independent live browser and external PostgreSQL verification remain pending. No external messaging or Phase 5 work.
+
+## Phase 4.1 — Contacts QA
+
+Contacts uses fixed column sizes with a keyboard-focusable horizontal scroll region, narrower desktop spacing and larger mobile targets. Successful CSV commits refresh the current list and dashboard independently of dialog dismissal. A refresh requested during a board write runs after that write.
+
+Use the development branch of sanskarcodespace/buisness-automation-AND-CRM for completed phases. Never force-push, merge into main, deploy or generate ZIP handovers. Start localhost on 3030 where supported. Independent QA handles browser verification.

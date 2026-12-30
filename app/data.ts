@@ -1,0 +1,271 @@
+export const brand = "Relay",
+  discount = 20;
+export const channels = ["WhatsApp", "Instagram", "Messenger", "Website Chat"];
+export const plans = [
+  [
+    "Starter",
+    999,
+    "2 team members|Website chatbot|WhatsApp automation|Basic CRM|Basic analytics",
+  ],
+  [
+    "Growth",
+    2499,
+    "5 team members|Everything in Starter|Instagram automation|Facebook automation|AI lead scoring|Automated follow-ups|Workflow builder|Advanced analytics",
+  ],
+  [
+    "Premium",
+    4999,
+    "15 team members|Everything in Growth|Advanced campaigns|Astra AI assistant|Custom branding|Advanced reporting|Priority support",
+  ],
+] as const;
+export const people = [
+  [
+    "Aarav Sharma",
+    "Hi! I’m looking for a 3 BHK in Gurgaon.",
+    "What budget and location do you have in mind?",
+    "Around ₹1.5 Cr, near Golf Course Road.",
+    "3 BHK · Gurgaon",
+    "₹1.5 Cr",
+    "Qualified",
+    "Today",
+    "Meera",
+    92,
+  ],
+  [
+    "Priya Kapoor",
+    "Is the weekend batch open?",
+    "Yes! Which subject are you interested in?",
+    "Digital marketing, starting in July.",
+    "Weekend course",
+    "₹24,000",
+    "New",
+    "Tomorrow",
+    "Kabir",
+    68,
+  ],
+  [
+    "Rohan Mehta",
+    "Can I try your gym?",
+    "Sure. Would you prefer morning or evening?",
+    "Evening works for me.",
+    "Trial session",
+    "₹12,000",
+    "New",
+    "Friday",
+    "Aditi",
+    38,
+  ],
+  [
+    "Neha Patel",
+    "Can I reserve a table?",
+    "For how many guests?",
+    "Six people on Saturday.",
+    "Dinner for six",
+    "₹6,000",
+    "Booked",
+    "Saturday",
+    "Meera",
+    86,
+  ],
+] as const;
+export const agents = [
+  [
+    "Sales",
+    "Match buyers with inventory",
+    "Any east-facing flats under ₹90 lakh?",
+    "Two in Sector 82. Would you like the floor plans?",
+    "Shortlist ready",
+  ],
+  [
+    "Customer support",
+    "Resolve order queries",
+    "Where is order #442?",
+    "It’s out for delivery in Pune. Expect it by 6 pm.",
+    "Tracking shared",
+  ],
+  [
+    "Lead qualification",
+    "Check budget and timing",
+    "I need a website by June for ₹50,000.",
+    "That fits our starter package. How many pages do you need?",
+    "Budget and deadline captured",
+  ],
+  [
+    "Appointment booking",
+    "Arrange a visit",
+    "Is Tuesday afternoon free?",
+    "We have 3 pm at the Indiranagar branch. Shall I reserve it?",
+    "Slot offered",
+  ],
+  [
+    "E-commerce",
+    "Guide product selection",
+    "Do you have waterproof bags?",
+    "Our 25L commuter bag has a rain cover. Want to see the colours?",
+    "Product matched",
+  ],
+  [
+    "Follow-up",
+    "Resume a conversation",
+    "I’m still thinking about the course.",
+    "Would a sample lesson help you decide?",
+    "Sample lesson offered",
+  ],
+];
+export const industries = [
+  [
+    "Real Estate",
+    "Can we visit a 3 BHK in Noida?",
+    "Yes, we have a Saturday viewing in Sector 150.",
+    "3 BHK · Noida",
+    "Match listings",
+    "Site visit proposed",
+    "₹1.2 Cr",
+  ],
+  [
+    "Healthcare",
+    "Is a dentist free on Monday?",
+    "We have an opening at 10 am.",
+    "Dental visit · Monday",
+    "Check availability",
+    "Slot offered",
+    "₹800",
+  ],
+  [
+    "Education",
+    "Is there an evening MBA?",
+    "Yes, classes start at 6 pm. Can I share the syllabus?",
+    "Evening MBA",
+    "Send brochure",
+    "Admissions lead",
+    "₹2 lakh",
+  ],
+  [
+    "Fitness",
+    "Can I try yoga tomorrow?",
+    "Join the 7 am trial in Bandra.",
+    "Yoga trial",
+    "Send pass",
+    "Trial invited",
+    "₹4,000",
+  ],
+  [
+    "E-commerce",
+    "Is the blue jacket available?",
+    "Yes, in sizes M and L.",
+    "Blue jacket",
+    "Check stock",
+    "Product suggested",
+    "₹1,999",
+  ],
+  [
+    "Restaurants",
+    "Dinner for two at eight?",
+    "A terrace table is available.",
+    "2 guests · 8 pm",
+    "Check tables",
+    "Table offered",
+    "₹1,500",
+  ],
+  [
+    "Salons",
+    "Can I get a haircut on Friday?",
+    "Our stylist is free at noon.",
+    "Friday haircut",
+    "Match stylist",
+    "Appointment proposed",
+    "₹900",
+  ],
+  [
+    "Digital Agencies",
+    "Can you run search ads?",
+    "Yes. What monthly spend do you have in mind?",
+    "Search campaign",
+    "Qualify budget",
+    "Brief started",
+    "₹30,000",
+  ],
+];
+export const solutions = [
+  "Lead Generation",
+  "Sales Automation",
+  "Customer Support",
+  "Appointment Booking",
+  "Customer Engagement",
+  "Marketing Automation",
+];
+export const menus: Record<string, string[]> = {
+  Product: [
+    "AI Chatbot",
+    "Chatbot Builder",
+    "WhatsApp Automation",
+    "Instagram Automation",
+    "Facebook Automation",
+    "Website Chatbot",
+    "Unified Inbox",
+    "CRM",
+    "Workflow Automation",
+    "AI Lead Scoring",
+    "Campaign Management",
+    "Analytics",
+  ],
+  Solutions: solutions,
+  Industries: industries.map((a) => a[0]),
+  Resources: ["How it works", "ROI calculator", "FAQs"],
+};
+export const routes: Record<string, string> = {
+  Product:
+    "knowledge builder inbox inbox inbox inbox inbox crm builder crm analytics analytics",
+  Solutions: "crm agents agents agents inbox builder",
+  Resources: "process roi faq",
+};
+export const faq = [
+  [
+    "What does " + brand + " do?",
+    "It brings text enquiries, lead records and follow-ups together in one workspace.",
+  ],
+  [
+    "Can I try the product?",
+    "Yes. Switch conversations, edit workflow steps and test replies on this page. All examples run locally.",
+  ],
+  [
+    "Which channels are planned?",
+    channels.join(", ") + ". No account is connected in this preview.",
+  ],
+  [
+    "Do I need to code?",
+    "The builder uses connected steps. Select a step to edit its instructions.",
+  ],
+  [
+    "How does scoring work?",
+    "Six equally weighted signals produce a score from 0 to 100. Try adjusting urgency or budget.",
+  ],
+  [
+    "Can my team take over?",
+    "Switch the inbox from AI to Human and assign an owner.",
+  ],
+  [
+    "Can I use my own documents?",
+    "The setup demo uses a sample PDF. It never uploads files or visits your site.",
+  ],
+  [
+    "Is my data saved?",
+    "Demo entries are kept in this tab’s memory. Refresh to clear them. Use fictional information.",
+  ],
+  [
+    "Can I book appointments?",
+    "The booking example proposes a slot. Calendar synchronisation is planned.",
+  ],
+  [
+    "Are messages included in pricing?",
+    "AI usage and messaging provider fees may be charged separately.",
+  ],
+  [
+    "Can I customise the look?",
+    "Try the colour choices in setup. Custom branding is proposed for Premium.",
+  ],
+  [
+    "Can I subscribe today?",
+    "Plans are indicative. Billing and live messaging are unavailable in this preview.",
+  ],
+];
