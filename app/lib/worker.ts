@@ -1,4 +1,4 @@
-import {campaignTick} from "./campaigns";
+import { campaignTick, recoverCampaignTests } from "./campaigns";
 import { tick } from "./flows";
 import { database } from "./db";
 const shared = globalThis as typeof globalThis & {
@@ -7,10 +7,15 @@ const shared = globalThis as typeof globalThis & {
 };
 export function startWorker() {
   if (shared.relayTimer) clearInterval(shared.relayTimer);
+  let repair = process.env.NODE_ENV === "development";
   shared.relayTimer = setInterval(async () => {
     if (shared.relayBusy) return;
     shared.relayBusy = true;
     try {
+      if (repair) {
+        await recoverCampaignTests(await database());
+        repair = false;
+      }
       await tick(await database());
       await campaignTick(await database());
     } catch {

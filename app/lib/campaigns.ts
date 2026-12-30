@@ -2,8 +2,10 @@ import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
 import { sql, type Database, type Query } from "./db";
 import { log, Problem } from "./auth";
+import { graph } from "./flow-model";
 import { authorize } from "./workspace";
 import {
+  fresh,
   schema,
   segment,
   render,
@@ -66,10 +68,28 @@ async function people(q: Query, org: string, qa: boolean) {
  WHERE c.org=${org} AND NOT c.archived AND c.merged IS NULL ORDER BY c.id`);
   return list.map((p) => ({ ...p, blocked: !!p.blocked || muted.has(p.id) }));
 }
+// A dedicated fixture graph cannot subscribe to ordinary campaign events.
+const proofGraph = {
+  qaFixture: true,
+  ...graph.parse({
+    trigger: "Campaign completed",
+    nodes: [
+      { id: "start", type: "Trigger", x: 40, y: 80, next: "proof" },
+      {
+        id: "proof",
+        type: "Simulate message",
+        value: "campaign.completed · {score} synthetic sends",
+        x: 290,
+        y: 80,
+      },
+    ],
+  }),
+};
 const action = z.object({
   org: z.uuid(),
   kind: z.enum([
     "read",
+    "workflowTest",
     "save",
     "launch",
     "duplicate",
@@ -85,6 +105,7 @@ const action = z.object({
     "mute",
     "unmute",
   ]),
+  known: z.string().max(64).optional(),
   config: schema.optional(),
   id: z.string().max(100).optional(),
   version: z.number().int().optional(),
@@ -118,6 +139,8 @@ export async function campaigns(db: Database, uid: string, raw: unknown) {
     { org, kind: k, id, config: c } = a;
   return db.transaction(async (q) => {
     await authorize(q, uid, org, "assign");
+    if (k === "read")
+      await q(sql`SELECT id FROM "Organisation" WHERE id=${org} FOR SHARE`);
     if (k !== "read") {
       await q(sql`SELECT id FROM "Organisation" WHERE id=${org} FOR UPDATE`);
       const [old] = await q<Job>(
@@ -125,7 +148,28 @@ export async function campaigns(db: Database, uid: string, raw: unknown) {
       );
       const key = id || randomUUID();
       if (c) validate(c);
-      if (k === "Audience" || k === "Template") {
+      if (k === "workflowTest") {
+        check(dev() && !id && !c, "Development only");
+        await authorize(q, uid, org, "manage");
+        const name = "QA · campaign.completed · " + key.slice(0, 6);
+        const config: Config = {
+          ...fresh,
+          name,
+          qa: true,
+          limit: 100,
+          blocks: [{ type: "Text", text: "Synthetic delivery", url: "" }],
+        };
+        const audience = segment(await people(q, org, true), config)
+          .slice(0, 10)
+          .map(({ id, inbound }) => ({ id, inbound }));
+        check(audience.length, "No eligible sample contacts");
+        await q(
+          sql`INSERT INTO "Workflow"(org,id,actor,name,state,kind,graph) VALUES(${org},${key},${uid},${name},'Active','Campaign completed',${json(proofGraph)}::jsonb) RETURNING id`,
+        );
+        await q(
+          sql`INSERT INTO "Campaign"(org,id,actor,config,state,due,audience) VALUES(${org},${key},${uid},${json(config)}::jsonb,'Running',now(),${json(audience)}::jsonb) RETURNING id`,
+        );
+      } else if (k === "Audience" || k === "Template") {
         check(c && a.label, "Name this preset");
         await q(
           sql`INSERT INTO "CampaignAsset" VALUES(${org},${k},${a.label},${json(c)}::jsonb) ON CONFLICT(org,kind,name) DO UPDATE SET data=excluded.data RETURNING name`,
@@ -220,16 +264,31 @@ export async function campaigns(db: Database, uid: string, raw: unknown) {
       }
       await log(q, uid, "campaign." + k + "." + key, org);
     }
-    const items = await q(
-      sql`SELECT id,config,state,version,due,step,cycle,issue FROM "Campaign" WHERE org=${org} ORDER BY modified DESC`,
+    const proofs = dev()
+      ? await q(
+          sql`SELECT w.id,w.name,c.state AS campaign,r.state,r.logs FROM "Workflow" w JOIN "Campaign" c ON c.org=w.org AND c.id=w.id LEFT JOIN "FlowRun" r ON r.org=w.org AND r.flow=w.id AND r.event='campaign:'||c.id WHERE w.org=${org} AND w.kind='Campaign completed' AND w.graph->>'qaFixture'='true' ORDER BY w.started DESC LIMIT 5`,
+        )
+      : [];
+    // Campaign updates and receipt writes commit together under the organisation lock.
+    const versions = await q(
+      sql`SELECT id,version,due FROM "Campaign" WHERE org=${org} ORDER BY id`,
     );
     const assets = await q(
-      sql`SELECT kind,name,data FROM "CampaignAsset" WHERE org=${org}`,
+      sql`SELECT kind,name,data FROM "CampaignAsset" WHERE org=${org} ORDER BY kind,name`,
+    );
+    const revision = createHash("sha256")
+      .update(json([versions, assets, proofs]))
+      .digest("hex");
+    if (k === "read" && a.known === revision) return { unchanged: true };
+    const items = await q(
+      sql`SELECT id,config,state,version,due,step,cycle,issue FROM "Campaign" WHERE org=${org} ORDER BY modified DESC`,
     );
     const receipts = await q(
       sql`SELECT campaign,recipient,cycle,step,result,created FROM "CampaignReceipt" WHERE org=${org} ORDER BY created DESC`,
     );
     return {
+      proofs,
+      revision,
       items,
       assets,
       receipts,
@@ -339,7 +398,7 @@ async function execute(q: Query, j: Job) {
   const seconds = next
     ? next.after * (c.fast ? 1 : 60)
     : c.interval * (c.fast ? 5 : 86400);
-  if (done && !c.qa) {
+  if (done && (!c.qa || dev())) {
     const payload = {
       name: c.name,
       source: mapping.event,
@@ -353,7 +412,7 @@ async function execute(q: Query, j: Job) {
       simulated: true,
     };
     await q(
-      sql`INSERT INTO "FlowRun"(org,flow,event,graph,actor,payload) SELECT org,id,${"campaign:" + id},graph,actor,${json(payload)}::jsonb FROM "Workflow" w WHERE org=${org} AND kind='Campaign completed' AND state='Active' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(w.graph->'nodes') n WHERE n->>'type' NOT IN ('Trigger','Condition','Notify','Delay','Simulate message')) ON CONFLICT DO NOTHING RETURNING id`,
+      sql`INSERT INTO "FlowRun"(org,flow,event,graph,actor,payload) SELECT org,id,${"campaign:" + id},graph,actor,${json(payload)}::jsonb FROM "Workflow" w WHERE org=${org} AND kind='Campaign completed' AND ((${!c.qa} AND graph->>'qaFixture' IS NULL) OR (${c.qa} AND id=${id} AND graph=${json(proofGraph)}::jsonb)) AND state='Active'  AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(w.graph->'nodes') n WHERE n->>'type' NOT IN ('Trigger','Condition','Notify','Delay','Simulate message')) ON CONFLICT DO NOTHING RETURNING id`,
     );
   }
   await q(
@@ -365,6 +424,22 @@ async function execute(q: Query, j: Job) {
     "campaign.simulated." + id + "." + cycle + "." + step + "." + sent,
     org,
   );
+}
+// A development hot reload can leave an older worker finishing a new fixture.
+// Repair only the fixed test graph, never replay its deliveries or fan out.
+export async function recoverCampaignTests(db: Database) {
+  if (!dev()) return;
+  await db.query(sql`INSERT INTO "FlowRun"(org,flow,event,graph,actor,payload)
+    SELECT w.org,w.id,'campaign:'||c.id,w.graph,w.actor,
+      jsonb_build_object('source','campaign.completed','campaignId',c.id,'simulated',true,
+      'message','Simulation completed','score',stats.sent,'sent',stats.sent,'failed',0,'channel','Email','cycle',0)
+    FROM "Workflow" w JOIN "Campaign" c ON c.org=w.org AND c.id=w.id
+    CROSS JOIN LATERAL (SELECT count(*)::int sent FROM "CampaignReceipt" r
+      WHERE r.org=c.org AND r.campaign=c.id AND r.recipient LIKE 'sample-%' AND r.result->>'failed'='false') stats
+    WHERE w.kind='Campaign completed' AND w.state='Active' AND w.graph=${json(proofGraph)}::jsonb
+      AND c.config->>'qa'='true' AND c.state='Completed'
+      AND NOT EXISTS(SELECT 1 FROM "FlowRun" f WHERE f.flow=w.id AND f.event='campaign:'||c.id)
+    ON CONFLICT DO NOTHING RETURNING id`);
 }
 export async function campaignTick(db: Database) {
   return db.transaction(async (q) => {

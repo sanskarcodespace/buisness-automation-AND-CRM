@@ -46,6 +46,46 @@ module.exports = async (db, uid, org, viewer, foreign) => {
     item = (await call("read")).items[0];
     await update("delete");
     assert.equal((await call("read")).receipts.length, 0);
+    const empty = await call("read");
+    assert.deepEqual(await call("read", { known: empty.revision }), {
+      unchanged: true,
+    });
+    await assert.rejects(
+      campaigns(db, viewer, { org, kind: "workflowTest" }),
+      /denied/,
+    );
+    await call("workflowTest");
+    const created = await call("read", { known: empty.revision });
+    assert.equal(created.items[0].state, "Running");
+    await campaignTick(db);
+    const done = await call("read", { known: created.revision });
+    assert.equal(done.items[0].state, "Completed");
+    assert.equal(done.receipts.length, 10);
+    assert.equal(done.proofs[0].state, "Queued");
+    await require("../.test-build/flows").tick(db);
+    const finished = await call("read", { known: done.revision });
+    assert.equal(finished.proofs[0].state, "Completed");
+    assert.match(
+      finished.proofs[0].logs.join(" "),
+      /campaign.completed · 10 synthetic sends/,
+    );
+    const { recoverCampaignTests } = require("../.test-build/campaigns");
+    const { sql } = require("../.test-build/db");
+    const flow = finished.proofs[0].id;
+    await db.query(
+      sql`DELETE FROM "FlowRun" WHERE flow=${flow} AND org=${org} RETURNING id`,
+    );
+    await recoverCampaignTests(db);
+    await recoverCampaignTests(db);
+    const repaired = await call("read");
+    assert.equal(repaired.proofs.length, 1);
+    assert.equal(repaired.proofs[0].state, "Queued");
+    assert.equal(repaired.receipts.length, 10);
+    process.env.NODE_ENV = "production";
+    await assert.rejects(call("workflowTest"), /Development only/);
+    console.log(
+      "Campaign cross-tab revisions and isolated workflow execution passed",
+    );
     console.log(
       "Campaign permissions, suppression, deduplication, retry and archive passed",
     );

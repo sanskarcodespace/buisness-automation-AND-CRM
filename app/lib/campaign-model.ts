@@ -128,6 +128,14 @@ export type Campaign = {
   issue: string;
 };
 export type Snapshot = {
+  revision: string;
+  proofs: {
+    id: string;
+    name: string;
+    campaign: string;
+    state: string | null;
+    logs: string[] | null;
+  }[];
   items: Campaign[];
   people: Person[];
   samples: Person[];

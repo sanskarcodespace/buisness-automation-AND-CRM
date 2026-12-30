@@ -184,13 +184,19 @@ export default function Campaigns({
     [term, lookup] = useState(""),
     [qa, lab] = useState(false),
     [variant, showB] = useState(false);
-  const lock = useRef(false),
+  const request = useRef<AbortController | null>(null),
+    writing = useRef(false),
+    revision = useRef(""),
+    bus = useRef<BroadcastChannel | null>(null),
     drag = useRef(-1);
   const allowed = ["OWNER", "ADMIN", "MANAGER"].includes(role);
   const run = useCallback(
     async (kind = "read", extra: object = {}, silent = false) => {
-      if (lock.current) return;
-      lock.current = true;
+      if (writing.current || (silent && request.current)) return;
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      writing.current = kind !== "read";
       if (!silent) {
         wait(true);
         note("");
@@ -199,11 +205,22 @@ export default function Campaigns({
         const r = await fetch("/api/identity/campaigns", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ org, kind, ...extra }),
+          signal: controller.signal,
+          body: JSON.stringify({
+            org,
+            kind,
+            ...extra,
+            known: silent ? revision.current : undefined,
+          }),
         });
         const result = await r.json();
+        if (controller.signal.aborted || result.unchanged) return;
         if (!r.ok) throw Error(result.error || "Try again");
+        const changed =
+          revision.current && revision.current !== result.revision;
+        revision.current = result.revision;
         set(result);
+        if (kind !== "read" || changed) bus.current?.postMessage("changed");
         fail("");
         if (kind !== "read")
           note(kind === "launch" ? "Simulation queued" : "Changes saved");
@@ -215,10 +232,14 @@ export default function Campaigns({
           narrow("All");
         }
       } catch (e) {
-        fail(e instanceof Error ? e.message : "Request failed");
+        if (!controller.signal.aborted)
+          fail(e instanceof Error ? e.message : "Request failed");
       } finally {
-        wait(false);
-        lock.current = false;
+        if (request.current === controller) {
+          request.current = null;
+          writing.current = false;
+          wait(false);
+        }
       }
     },
     [org],
@@ -234,16 +255,34 @@ export default function Campaigns({
     }, 0);
     return () => clearTimeout(t);
   }, [allowed, run]);
-  const running = data?.items.some((x) =>
-    ["Running", "Scheduled"].includes(x.state),
-  );
   useEffect(() => {
-    if (!running || step >= 0) return;
-    const id = setInterval(() => {
+    if (!allowed) return;
+    const channel =
+      typeof BroadcastChannel === "undefined"
+        ? null
+        : new BroadcastChannel("relay:campaigns:" + org);
+    bus.current = channel;
+    const refresh = () => {
       if (!document.hidden) void run("read", {}, true);
-    }, 5000);
-    return () => clearInterval(id);
-  }, [running, run, step]);
+    };
+    const signal = () => void run("read", {}, true);
+    channel?.addEventListener("message", signal);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    const timer = setInterval(refresh, 3500);
+    return () => {
+      clearInterval(timer);
+      channel?.close();
+      bus.current = null;
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      request.current?.abort();
+      request.current = null;
+      writing.current = false;
+    };
+  }, [allowed, org, run]);
   if (!allowed)
     return (
       <p className="dp">Campaigns require owner, admin or manager access.</p>
@@ -355,7 +394,9 @@ export default function Campaigns({
   const rows = data.receipts.filter(
       (r) =>
         list.some((x) => x.id === r.campaign) &&
-        (!selected || r.campaign === selected),
+        (tab !== "Analytics" ||
+          !list.some((x) => x.id === selected) ||
+          r.campaign === selected),
     ),
     totals = stats(rows);
   const format = (d: string) =>
@@ -968,6 +1009,30 @@ export default function Campaigns({
                 "Development lab · start new campaigns with 18 sample contacts",
                 qa,
                 lab,
+              )}
+            {process.env.NODE_ENV === "development" &&
+              qa &&
+              role !== "MANAGER" && (
+                <article>
+                  <h3>Workflow test · campaign.completed</h3>
+                  <p>
+                    Queue up to ten sample contacts and a dedicated
+                    simulation-only workflow. No CRM recipients or external
+                    delivery.
+                  </p>
+                  <button onClick={() => run("workflowTest")}>
+                    Run synthetic completion test
+                  </button>
+                  <div aria-live="polite">
+                    {data.proofs.map((p) => (
+                      <div key={p.id} className="cmline">
+                        <strong>{p.name}</strong>Campaign · {p.campaign} /
+                        Workflow · {p.state || "Awaiting completion"}
+                        <small>{p.logs?.join(" → ")}</small>
+                      </div>
+                    ))}
+                  </div>
+                </article>
               )}
             {tab === "Consent" ? (
               <article>
