@@ -66,6 +66,7 @@ model PasswordReset {
 }
 
 model Organisation {
+  workflows Workflow[]
   snippets SavedReply[]
   bots Chatbot[]
   sources KnowledgeSource[]
@@ -523,4 +524,41 @@ model InboxFile {
   content String
   conversation BotThread @relation(fields:[org,thread],references:[org,id],onDelete:Cascade)
   @@index([org,thread])
+}
+
+model Workflow {
+ id String @id
+ org String
+ workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ actor String
+ name String
+ state String
+ kind String
+ graph Json
+ version Int @default(0)
+ digest String?
+ modified DateTime @default(now()) @db.Timestamptz(6)
+ started DateTime @default(now()) @db.Timestamptz(6)
+ runs FlowRun[]
+ @@unique([org,id])
+ @@index([org,state,kind])
+}
+
+model FlowRun {
+ id String @id @default(dbgenerated("gen_random_uuid()::text"))
+ org String
+ flow String
+ workflow Workflow @relation(fields:[org,flow],references:[org,id],onDelete:Cascade,onUpdate:NoAction)
+ event String
+ graph Json
+ actor String
+ payload Json
+ step String @default("start")
+ state String @default("Queued")
+ logs Json @default("[]")
+ due DateTime @default(now()) @db.Timestamptz(6)
+ created DateTime @default(now()) @db.Timestamptz(6)
+ @@unique([flow,event])
+ @@index([state,due])
+ @@index([org,created])
 }

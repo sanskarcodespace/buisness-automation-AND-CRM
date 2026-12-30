@@ -9,7 +9,7 @@
     "check": "tsc --noEmit",
     "browser": "node tests/browser.mjs",
     "verify": "node tests/verify.mjs",
-    "test:backend": "tsc app/lib/studio.ts app/lib/auth.ts app/lib/workspace.ts app/lib/board.ts --outDir .test-build --module node16 --target es2022 --strict --skipLibCheck --esModuleInterop && node tests/backend.cjs && node --test tests/source.cjs && node tests/upgrade.cjs",
+    "test:backend": "tsc app/lib/flows.ts app/lib/studio.ts app/lib/auth.ts app/lib/workspace.ts app/lib/board.ts --outDir .test-build --module node16 --target es2022 --strict --skipLibCheck --esModuleInterop && node tests/backend.cjs && node --test tests/source.cjs && node tests/upgrade.cjs",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "test:runtime": "node tests/runtime.cjs",

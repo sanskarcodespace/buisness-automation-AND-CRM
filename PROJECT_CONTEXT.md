@@ -88,3 +88,11 @@ Inbox and Studio use the last message instant and workspace time zone, with UTC 
 ## Permanent Git identity
 
 Set repository-local `user.name` to `sanskarcodespace` and `user.email` to `254735614+sanskarcodespace@users.noreply.github.com`. Before every commit, check for GIT_AUTHOR_*, GIT_COMMITTER_*, EMAIL and GIT_CONFIG_* overrides. Verify both `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT` resolve to `sanskarcodespace <254735614+sanskarcodespace@users.noreply.github.com>`. Stop on any mismatch. Reinstall the local prepare-commit-msg identity check in new clones. Never rewrite history or force-push without explicit approval.
+
+## Phase 7 — Workflows
+
+Owners and admins manage versioned drafts, pause and activate in Workflows. Development shortcut /dashboard?qa=workflows. The graph editor supports touch, keyboard connection selectors, undo/redo and autosave. Active graphs are locked. Existing runs retain their graph snapshot and wait while paused. Test runs only trace sample data. External messages are simulated.
+
+Migration 202612300005_workflows queues committed Lead and BotThread events. Next Node instrumentation starts a four-second database worker. Keep a persistent Node server running for timers. One-time schedules use UTC, follow-ups use workspace time. Steps run under the activator’s current permissions with transactional checkpoints, row locks and suppression of recursive CRM triggers. Retry resumes the failed step. History shows the latest 80 workspace runs.
+
+POST /api/workflow accepts JSON with Authorization Bearer and Idempotency-Key. Generate or revoke a workflow-specific token in Connections. Only its hash persists. Use ?test=1 for preview. RELAY_WORKFLOW_GET_URLS defaults empty. Allow only fixed, idempotent public HTTPS text/HTML GET endpoints without credentials or redirects. No live n8n or channel connections.

@@ -1,3 +1,4 @@
+import { workflows } from "../../../lib/flows";
 import { mail } from "../../../lib/mail";
 import { studio } from "../../../lib/studio";
 import { crm } from "../../../lib/crm";
@@ -96,6 +97,7 @@ export async function POST(
         "logout-all",
         "board",
         "crm",
+        "flows",
         "studio",
         "inbox",
       ].includes(action)
@@ -106,6 +108,11 @@ export async function POST(
         await q(sql`DELETE FROM "Session" WHERE uid=${u.uid} RETURNING uid`);
         await sessionCookie(null);
         return reply({ next: "/login" });
+      }
+      if (action === "flows") {
+        if (!u.done) throw new Problem("Complete onboarding first.", 403);
+        await limit(q, "flows:" + u.uid, 900);
+        return reply(await workflows(db, u.uid, body.org, body.change));
       }
       if (action === "inbox") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);
@@ -230,7 +237,7 @@ export async function POST(
   } catch (e) {
     if (
       e instanceof z.ZodError &&
-      ["crm", "studio", "inbox"].includes((await params).action)
+      ["crm", "studio", "inbox", "flows"].includes((await params).action)
     ) {
       const issue = e.issues[0];
       return reply(

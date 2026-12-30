@@ -90,6 +90,9 @@ module.exports = async (db, uid, org, viewer, foreign) => {
     call("save", { config, id: bot, version: 2 }),
     /changed/,
   );
+  const { workflows, tick } = require("../.test-build/flows");
+  const { make } = require("../.test-build/flow-model");
+  const support = await workflows(db, uid, org, {kind:"save", name:"Escalate", state:"Active", graph:make("Customer support escalation")});
   const { token, messages, skin } = await chat({ choice: config.flow[0].id });
   assert.equal(skin.name, config.name);
   assert.equal(messages.at(-1).cite, "Opening hours");
@@ -97,6 +100,10 @@ module.exports = async (db, uid, org, viewer, foreign) => {
     (await chat({ text: "refund policy" }, token)).messages.at(-1).body,
     config.fallback,
   );
+  await tick(db);
+  const {runs} = await workflows(db, uid, org, {kind:"runs"});
+  assert.ok(runs.some(r => r.flow===support.id && r.state==="Completed" && r.logs.at(-1).startsWith("Simulate message")));
+  await workflows(db,uid,org,{...support,kind:"pause"});
   await assert.rejects(chat({ poll: true }, "0".repeat(64)), /expired/);
   const lead = { name: "Widget visitor", email: "widget@example.org" };
   await chat({ lead }, token);

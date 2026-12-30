@@ -1,0 +1,23 @@
+import { tick } from "./flows";
+import { database } from "./db";
+const shared = globalThis as typeof globalThis & {
+  relayTimer?: NodeJS.Timeout;
+  relayBusy?: boolean;
+};
+export function startWorker() {
+  if (shared.relayTimer) clearInterval(shared.relayTimer);
+  shared.relayTimer = setInterval(async () => {
+    if (shared.relayBusy) return;
+    shared.relayBusy = true;
+    try {
+      await tick(await database());
+    } catch {
+      console.error(
+        "Relay workflow worker failed. Check database and migrations.",
+      );
+    } finally {
+      shared.relayBusy = false;
+    }
+  }, 4000);
+  shared.relayTimer.unref();
+}

@@ -1,0 +1,763 @@
+"use client";
+import { useEffect, useState, useRef, useCallback } from "react";
+import {
+  Workflow,
+  Plus,
+  Play,
+  Pause,
+  Copy,
+  Trash2,
+  Undo2,
+  Redo2,
+  ArrowLeft,
+  History,
+  FlaskConical,
+  Plug,
+  ChevronRight,
+} from "lucide-react";
+import type { Board } from "../lib/board";
+import {
+  type Graph,
+  type Step,
+  type Flow,
+  type Run,
+  fields,
+  make,
+  templates,
+  triggers,
+} from "../lib/flow-model";
+import { message } from "../identity-client";
+import Canvas from "./canvas";
+import "./flow.css";
+type Reply = {
+  flows: Flow[];
+  runs: Run[];
+  logs: string[];
+  version: number;
+  id: string;
+  key: string;
+};
+type Call = (change: object) => Promise<Reply>;
+export default function Flows({ b }: { b: Board }) {
+  const [list, set] = useState<Flow[]>(),
+    [runs, history] = useState<Run[]>([]),
+    [opened, open] = useState<Flow>(),
+    [error, fail] = useState(""),
+    [busy, wait] = useState(false);
+  const permitted = ["OWNER", "ADMIN"].includes(b.role);
+  const call = useCallback(
+    async (change: object) => {
+      const r = await fetch("/api/identity/flows", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ org: b.org, change }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw Error(data.error || "Please retry.");
+      return data as Reply;
+    },
+    [b.org],
+  );
+  const refresh = useCallback(async () => {
+    const data = await call({ kind: "list" });
+    set(data.flows);
+    history(data.runs);
+  }, [call]);
+  useEffect(() => {
+    if (!permitted) return;
+    const t = setTimeout(() => refresh().catch((e) => fail(message(e))), 0);
+    return () => clearTimeout(t);
+  }, [permitted, refresh]);
+  async function act(change: object, create = false) {
+    wait(true);
+    fail("");
+    try {
+      const r = await call(change);
+      await refresh();
+      if (create) {
+        const data = change as Pick<Flow, "name" | "graph">;
+        open({
+          ...data,
+          id: r.id,
+          state: "Draft",
+          version: 0,
+          connected: false,
+        });
+      }
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  if (!permitted)
+    return (
+      <section className="dp">
+        Only workspace owners and admins can manage workflows.
+      </section>
+    );
+  if (opened)
+    return (
+      <Editor
+        key={opened.id}
+        initial={opened}
+        b={b}
+        call={call}
+        back={() => {
+          open(undefined);
+          refresh().catch((e) => fail(message(e)));
+        }}
+      />
+    );
+  return (
+    <section className="wf">
+      {error && (
+        <p role="alert">
+          {error} <button onClick={() => location.reload()}>Reload</button>
+        </p>
+      )}
+      <div className="wf-bar">
+        <div>
+          <small>AUTOMATION LIBRARY</small>
+          <h2>Workflows</h2>
+        </div>
+        <button
+          className="primary"
+          disabled={busy || !list}
+          onClick={() =>
+            act(
+              {
+                kind: "save",
+                name: "Untitled workflow",
+                graph: make("Blank workflow"),
+              },
+              true,
+            )
+          }
+        >
+          <Plus size={16} />
+          New workflow
+        </button>
+      </div>
+      {!list ? (
+        <p className="dp dskeleton">Loading workflows…</p>
+      ) : !list.length ? (
+        <div className="wf-empty">
+          <Workflow size={28} />
+          <h3>Start with a trigger</h3>
+          <p>
+            Create a workflow or customise a template. New workflows start as
+            drafts.
+          </p>
+        </div>
+      ) : (
+        list.map((f) => {
+          const run = runs.find((r) => r.flow === f.id);
+          return (
+            <article key={f.id}>
+              <button
+                className="wf-title"
+                disabled={busy}
+                onClick={() => open(f)}
+              >
+                <Workflow size={20} />
+                <span>
+                  <strong>{f.name}</strong>
+                  <small>
+                    {f.graph.trigger} · {f.graph.nodes.length} steps ·{" "}
+                    {run?.state || "No runs yet"}
+                  </small>
+                </span>
+              </button>
+              <span className={"wf-badge " + f.state}>{f.state}</span>
+              <button
+                disabled={busy}
+                aria-label={"Duplicate " + f.name}
+                title="Duplicate"
+                onClick={() =>
+                  act(
+                    {
+                      kind: "save",
+                      name: f.name.slice(0, 80) + " copy",
+                      graph: f.graph,
+                    },
+                    true,
+                  )
+                }
+              >
+                <Copy size={16} />
+              </button>
+              <button
+                disabled={busy || f.state === "Active"}
+                title="Pause before deleting"
+                aria-label={"Delete " + f.name}
+                onClick={() =>
+                  confirm("Delete " + f.name + " and its execution history?") &&
+                  act({ kind: "delete", id: f.id, version: f.version })
+                }
+              >
+                <Trash2 size={16} />
+              </button>
+            </article>
+          );
+        })
+      )}
+      <h3>Start from a template</h3>
+      <div className="wf-templates">
+        {Object.keys(templates)
+          .slice(1)
+          .map((name, i) => (
+            <button
+              key={name}
+              disabled={busy || !list}
+              onClick={() =>
+                act({ kind: "save", name, graph: make(name) }, true)
+              }
+            >
+              <small>
+                0{i + 1} / {templates[name][0]}
+              </small>
+              <strong>{name}</strong>
+              <span>
+                Use template <ChevronRight size={14} />
+              </span>
+            </button>
+          ))}
+      </div>
+    </section>
+  );
+}
+function Editor({
+  b,
+  initial,
+  call,
+  back,
+}: {
+  b: Board;
+  initial: Flow;
+  call: Call;
+  back: () => void;
+}) {
+  const [f, set] = useState(initial),
+    [selected, select] = useState("start"),
+    [past, undo] = useState<Graph[]>([]),
+    [future, redo] = useState<Graph[]>([]),
+    [tab, show] = useState("Steps"),
+    [error, fail] = useState(""),
+    [saving, status] = useState("Saved"),
+    [busy, wait] = useState(false),
+    [logs, trace] = useState<string[]>([]),
+    [runs, history] = useState<Run[]>([]),
+    [token, key] = useState(""),
+    [sample, input] = useState(
+      '{"name":"Asha","score":82,"message":"Please help","stage":"new","inactive days":35}',
+    );
+  const version = useRef(initial.version),
+    pending = useRef<Promise<void>>(Promise.resolve()),
+    saved = useRef(initial),
+    latest = useRef(initial);
+  const g = f.graph,
+    n = g.nodes.find((v) => v.id === selected) || g.nodes[0],
+    active = f.state === "Active",
+    locked = busy || active;
+  function change(v: Flow) {
+    latest.current = v;
+    set(v);
+    status("Saving…");
+    fail("");
+    trace([]);
+  }
+  function edit(graph: Graph) {
+    if (locked) return;
+    undo([...past.slice(-49), g]);
+    redo([]);
+    change({ ...f, graph });
+  }
+  function patch(v: Partial<Step>) {
+    edit({
+      ...g,
+      nodes: g.nodes.map((s) => (s.id === n.id ? { ...s, ...v } : s)),
+    });
+  }
+  const flush = useCallback(() => {
+    const job = pending.current.then(async () => {
+      const v = latest.current;
+      if (v === saved.current) return;
+      const r = await call({ ...v, kind: "save", version: version.current });
+      version.current = r.version;
+      saved.current = v;
+      if (latest.current === v) status("Saved");
+    });
+    pending.current = job.catch((e) => {
+      status("Unsaved");
+      fail(message(e));
+    });
+    return job;
+  }, [call]);
+  useEffect(() => {
+    const t = setTimeout(() => void flush().catch(() => {}), 550);
+    return () => clearTimeout(t);
+  }, [f, flush]);
+  useEffect(
+    () => () => {
+      void flush().catch(() => {});
+    },
+    [flush],
+  );
+  useEffect(() => {
+    if (tab !== "History") return;
+    let live = true;
+    const read = () =>
+      call({ kind: "runs" })
+        .then((r) => {
+          if (live) history(r.runs.filter((v) => v.flow === f.id));
+        })
+        .catch((e) => fail(message(e)));
+    const t = setInterval(read, 5000);
+    void read();
+    return () => {
+      live = false;
+      clearInterval(t);
+    };
+  }, [tab, f.id, call]);
+  async function action(kind: string, id = f.id) {
+    wait(true);
+    fail("");
+    try {
+      await flush();
+      if (kind === "back") {
+        back();
+        return;
+      }
+      if (kind === "test") {
+        trace([]);
+        trace(
+          (await call({ kind, graph: g, payload: JSON.parse(sample) })).logs,
+        );
+        return;
+      }
+      const r = await call(
+        kind === "save"
+          ? { ...f, kind, state: "Active", version: version.current }
+          : { id, kind, version: version.current },
+      );
+      if (kind === "retry") {
+        history(
+          (await call({ kind: "runs" })).runs.filter((v) => v.flow === f.id),
+        );
+        return;
+      }
+      version.current = r.version;
+      const v = {
+        ...f,
+        state:
+          kind === "save"
+            ? ("Active" as const)
+            : kind === "pause"
+              ? ("Paused" as const)
+              : f.state,
+        connected:
+          kind === "rotate" ? true : kind === "revoke" ? false : f.connected,
+      };
+      saved.current = latest.current = v;
+      set(v);
+      key(r.key || "");
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
+  }
+  const ports = (["next", "no"] as const).slice(
+    0,
+    n.type === "Condition" ? 2 : 1,
+  );
+  return (
+    <section className="wf">
+      <div className="wf-bar">
+        <button
+          aria-label="All workflows"
+          disabled={busy}
+          onClick={() => action("back")}
+        >
+          <ArrowLeft size={16} />
+        </button>
+        <input
+          className="wf-name"
+          aria-label="Workflow name"
+          disabled={locked}
+          maxLength={90}
+          value={f.name}
+          onChange={(e) => change({ ...f, name: e.target.value })}
+        />
+        <small role="status">
+          {f.state} · {saving}
+        </small>
+        <button
+          aria-label="Undo"
+          disabled={!past.length || locked}
+          onClick={() => {
+            redo([g, ...future]);
+            change({ ...f, graph: past.at(-1)! });
+            undo(past.slice(0, -1));
+          }}
+        >
+          <Undo2 size={16} />
+        </button>
+        <button
+          aria-label="Redo"
+          disabled={!future.length || locked}
+          onClick={() => {
+            undo([...past, g]);
+            change({ ...f, graph: future[0] });
+            redo(future.slice(1));
+          }}
+        >
+          <Redo2 size={16} />
+        </button>
+        <button
+          disabled={busy}
+          className="primary"
+          onClick={() => action(active ? "pause" : "save")}
+        >
+          {active ? <Pause size={15} /> : <Play size={15} />}
+          {active ? "Pause" : "Activate"}
+        </button>
+      </div>
+      <div className="wf-tabs">
+        {["Steps", "Test run", "History", "Connections"].map((t, i) => {
+          const Icon = [Workflow, FlaskConical, History, Plug][i];
+          return (
+            <button key={t} aria-pressed={tab === t} onClick={() => show(t)}>
+              <Icon size={15} />
+              {t}
+            </button>
+          );
+        })}
+      </div>
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          {saving === "Unsaved" && (
+            <button onClick={() => flush().catch(() => {})}>Retry save</button>
+          )}
+        </p>
+      )}
+      <div className="wf-editor">
+        <Canvas
+          g={g}
+          selected={n.id}
+          select={(id) => {
+            select(id);
+            show("Steps");
+          }}
+          edit={edit}
+          locked={locked}
+        />
+        <div className="wf-side">
+          {tab === "Steps" ? (
+            <>
+              <label>
+                Selected step
+                <select value={n.id} onChange={(e) => select(e.target.value)}>
+                  {g.nodes.map((v, i) => (
+                    <option key={v.id} value={v.id}>
+                      {i + 1} · {v.type}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {active && (
+                <small>
+                  Pause to edit. Queued runs resume with their original steps.
+                </small>
+              )}
+              <fieldset disabled={locked}>
+                {n.type === "Trigger" ? (
+                  <>
+                    <label>
+                      Start when
+                      <select
+                        value={g.trigger}
+                        onChange={(e) =>
+                          edit({
+                            ...g,
+                            trigger: e.target.value as Graph["trigger"],
+                          })
+                        }
+                      >
+                        {triggers.map((t) => (
+                          <option key={t}>{t}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {g.trigger === "Scheduled" && (
+                      <label>
+                        Run once · UTC
+                        <input
+                          type="datetime-local"
+                          value={g.at?.slice(0, 16) || ""}
+                          onChange={(e) =>
+                            edit({
+                              ...g,
+                              at: e.target.value
+                                ? new Date(e.target.value + "Z").toISOString()
+                                : undefined,
+                            })
+                          }
+                        />
+                        <small>Inactive days conditions run per contact.</small>
+                      </label>
+                    )}
+                    {g.trigger === "Webhook" && (
+                      <small>Save and open Connections to issue a key.</small>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {n.type === "Condition" && (
+                      <>
+                        <label>
+                          Field
+                          <select
+                            value={n.field}
+                            onChange={(e) =>
+                              patch({ field: e.target.value as Step["field"] })
+                            }
+                          >
+                            {fields.map((s) => (
+                              <option key={s}>{s}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Compare
+                          <select
+                            value={n.op}
+                            onChange={(e) =>
+                              patch({ op: e.target.value as Step["op"] })
+                            }
+                          >
+                            {["≥", "≤", "equals", "contains"].map((o) => (
+                              <option key={o}>{o}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
+                    {n.type !== "Assign lead" && (
+                      <label>
+                        {n.type === "Create contact"
+                          ? "Full name"
+                          : n.type === "Update contact"
+                            ? "Set contact location"
+                            : n.type === "Delay"
+                              ? "Minutes"
+                              : n.type === "HTTP GET"
+                                ? "Approved HTTPS URL"
+                                : n.type === "Create task"
+                                  ? "Task title"
+                                  : "Value"}
+                        <input
+                          value={n.value}
+                          maxLength={500}
+                          onChange={(e) => patch({ value: e.target.value })}
+                        />
+                      </label>
+                    )}
+                    {n.type === "Create contact" && (
+                      <label>
+                        Email (defaults to event email)
+                        <input
+                          type="email"
+                          value={n.email}
+                          onChange={(e) => patch({ email: e.target.value })}
+                        />
+                      </label>
+                    )}
+                    {[
+                      "Create task",
+                      "Notify",
+                      "Assign lead",
+                      "Create contact",
+                    ].includes(n.type) && (
+                      <label>
+                        Team member
+                        <select
+                          value={n.member || ""}
+                          onChange={(e) =>
+                            patch({ member: e.target.value || undefined })
+                          }
+                        >
+                          <option value="">Workflow activator</option>
+                          {b.members.map((m) => (
+                            <option key={m.uid} value={m.uid}>
+                              {m.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <small>
+                      {n.type === "HTTP GET"
+                        ? "Server allowlist only · text or HTML · no redirects"
+                        : n.type === "Simulate message"
+                          ? "Simulation only. Output appears in history."
+                          : n.type === "Delay"
+                            ? "Waiting runs survive restarts."
+                            : "Insert {name}, {stage}, {message} or {score}."}
+                    </small>
+                  </>
+                )}
+                {ports.map((k) => (
+                  <label key={k}>
+                    {n.type === "Condition"
+                      ? k === "no"
+                        ? "No →"
+                        : "Yes →"
+                      : "Next step"}
+                    <select
+                      value={n[k] || ""}
+                      onChange={(e) =>
+                        patch({ [k]: e.target.value || undefined })
+                      }
+                    >
+                      <option value="">End workflow</option>
+                      {g.nodes.map((v, i) =>
+                        i > 0 && v.id !== n.id ? (
+                          <option key={v.id} value={v.id}>
+                            {i + 1} · {v.type}
+                          </option>
+                        ) : null,
+                      )}
+                    </select>
+                  </label>
+                ))}
+                {n.id !== "start" && (
+                  <button
+                    onClick={() => {
+                      edit({
+                        ...g,
+                        nodes: g.nodes
+                          .filter((s) => s.id !== n.id)
+                          .map((s) => ({
+                            ...s,
+                            next: s.next === n.id ? undefined : s.next,
+                            no: s.no === n.id ? undefined : s.no,
+                          })),
+                      });
+                      select("start");
+                    }}
+                  >
+                    Remove step
+                  </button>
+                )}
+              </fieldset>
+            </>
+          ) : tab === "Test run" ? (
+            <>
+              <h3>Test run</h3>
+              <small>
+                Dry run · sample JSON only. No writes, waiting or network
+                requests.
+              </small>
+              <textarea
+                aria-label="Sample event"
+                rows={6}
+                value={sample}
+                onChange={(e) => input(e.target.value)}
+              />
+              <button
+                disabled={busy}
+                className="primary"
+                onClick={() => action("test")}
+              >
+                Run test
+              </button>
+              <ol>
+                {logs.map((l, i) => (
+                  <li key={i}>{l}</li>
+                ))}
+              </ol>
+            </>
+          ) : tab === "History" ? (
+            <>
+              <h3>Execution history</h3>
+              {!runs.length && <small>No recent runs for this workflow.</small>}
+              {runs.map((r) => (
+                <details key={r.id}>
+                  <summary>
+                    {r.state} ·{" "}
+                    {new Date(r.created).toLocaleString("en-IN", {
+                      timeZone: b.profile.zone,
+                    })}
+                  </summary>
+                  <ol>
+                    {r.logs.map((l, i) => (
+                      <li key={i}>{l}</li>
+                    ))}
+                  </ol>
+                  {r.state === "Failed" && (
+                    <button
+                      disabled={!active || busy}
+                      onClick={() => action("retry", r.id)}
+                    >
+                      Retry failed step
+                    </button>
+                  )}
+                  {r.state === "Queued" && (
+                    <small>
+                      Due{" "}
+                      {new Date(r.due).toLocaleString("en-IN", {
+                        timeZone: b.profile.zone,
+                      })}
+                    </small>
+                  )}
+                </details>
+              ))}
+            </>
+          ) : (
+            <>
+              <h3>Inbound webhook</h3>
+              {g.trigger !== "Webhook" ? (
+                <small>
+                  Select Webhook as the trigger to configure access.
+                </small>
+              ) : (
+                <>
+                  <code>POST {location.origin}/api/workflow</code>
+                  <small>
+                    Send JSON with Authorization: Bearer &lt;key&gt; and a
+                    unique Idempotency-Key. Append ?test=1 for a dry run.
+                  </small>
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        !f.connected ||
+                        confirm("Invalidate the previous key?")
+                      )
+                        action("rotate");
+                    }}
+                  >
+                    {f.connected ? "Rotate" : "Generate"} key
+                  </button>
+                  {token && <code>Copy once · {token}</code>}
+                  {f.connected && (
+                    <button disabled={busy} onClick={() => action("revoke")}>
+                      Revoke access
+                    </button>
+                  )}
+                </>
+              )}
+              <h3>n8n · Disconnected</h3>
+              <small>
+                No provider credentials. Use Test run to preview local routing.
+              </small>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
