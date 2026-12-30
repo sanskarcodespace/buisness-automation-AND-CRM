@@ -112,3 +112,7 @@ Use a stable random 32-byte base64 RELAY_N8N_KEY. For each workspace, set RELAY_
 Import the three generated JSON files as new n8n workflows at https://workflow.ace10x.com. Configure Header Auth X-Relay-Key with the outbound value, then publish. Fixed POST paths are /webhook/relay-{workspace UUID}-{lead|follow-up|support}. Synthetic tests use example.invalid. Templates deduplicate and prepare records without sending customer messages. No n8n API key or edits to existing workflows.
 
 For inbound events select an active Webhook workflow without an n8n step. Use POST /api/workflow?provider=n8n with Authorization Bearer (inbound token), stable Idempotency-Key and a flat JSON body containing supported fields only. Append &test=1 for validation only. The n8n server needs an HTTPS route to Relay. Localhost alone is insufficient. No public endpoint was deployed.
+
+## Phase 8.1 — Execution status
+
+The workflow library, History and local test panel share one run snapshot. Poll every three seconds while visible, refresh on focus and after retries, and discard stale responses. Opening the editor preserves the test panel. Chrome verified webhook b1ca0a moving from Queued to Completed in both views without reload and matching History. Live n8n remains disabled.

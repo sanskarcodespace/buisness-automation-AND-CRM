@@ -60,16 +60,46 @@ export default function Flows({ b }: { b: Board }) {
     },
     [b.org],
   );
-  const refresh = useCallback(async () => {
-    const data = await call({ kind: "list" });
-    set(data.flows);
-    history(data.runs);
-  }, [call]);
+  // One execution snapshot for the library, QA panel and editor. A late
+  // poll must never overwrite a newer list or retry response.
+  const requests = useRef({ revision: 0, reading: 0 });
+  const sync = useCallback(
+    async (kind: "list" | "runs") => {
+      const request = ++requests.current.revision;
+      requests.current.reading++;
+      try {
+        const data = await call({ kind });
+        if (request !== requests.current.revision) return;
+        if (kind === "list") set(data.flows);
+        history(data.runs);
+      } finally {
+        requests.current.reading--;
+      }
+    },
+    [call],
+  );
+  const refresh = useCallback(() => sync("list"), [sync]);
+  const refreshRuns = useCallback(() => sync("runs"), [sync]);
   useEffect(() => {
     if (!permitted) return;
+    const active = requests.current;
     const t = setTimeout(() => refresh().catch((e) => fail(message(e))), 0);
-    return () => clearTimeout(t);
-  }, [permitted, refresh]);
+    function poll() {
+      if (document.hidden || active.reading) return;
+      // Preserve the last snapshot on transient failures and retry next tick.
+      void refreshRuns().catch(() => {});
+    }
+    const timer = setInterval(poll, 3000);
+    document.addEventListener("visibilitychange", poll);
+    window.addEventListener("focus", poll);
+    return () => {
+      active.revision++;
+      clearTimeout(t);
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+      window.removeEventListener("focus", poll);
+    };
+  }, [permitted, refresh, refreshRuns]);
   async function act(change: object, create = false) {
     wait(true);
     fail("");
@@ -98,25 +128,17 @@ export default function Flows({ b }: { b: Board }) {
         Only workspace owners and admins can manage workflows.
       </section>
     );
-  if (opened)
-    return (
-      <Editor
-        key={opened.id}
-        initial={opened}
-        b={b}
-        call={call}
-        back={() => {
-          open(undefined);
-          refresh().catch((e) => fail(message(e)));
-        }}
-      />
-    );
-  return (
+  const library = (
     <section className="wf">
       {process.env.NODE_ENV === "development" &&
         location.host === "127.0.0.1:3030" &&
         new URLSearchParams(location.search).get("qa") === "workflow-tests" && (
-          <WorkflowTests call={call} refresh={refresh} zone={b.profile.zone} />
+          <WorkflowTests
+            runs={runs}
+            call={call}
+            refresh={refresh}
+            zone={b.profile.zone}
+          />
         )}
       {error && (
         <p role="alert">
@@ -233,15 +255,40 @@ export default function Flows({ b }: { b: Board }) {
       </div>
     </section>
   );
+  return (
+    <>
+      {opened && (
+        <Editor
+          key={opened.id}
+          initial={opened}
+          runs={runs.filter((r) => r.flow === opened.id)}
+          refreshRuns={refreshRuns}
+          b={b}
+          call={call}
+          back={() => {
+            open(undefined);
+            refresh().catch((e) => fail(message(e)));
+          }}
+        />
+      )}
+      <div hidden={!!opened} style={{ minWidth: 0 }}>
+        {library}
+      </div>
+    </>
+  );
 }
 function Editor({
   b,
   initial,
+  runs,
+  refreshRuns,
   call,
   back,
 }: {
   b: Board;
   initial: Flow;
+  runs: Run[];
+  refreshRuns: () => Promise<void>;
   call: Call;
   back: () => void;
 }) {
@@ -254,7 +301,6 @@ function Editor({
     [saving, status] = useState("Saved"),
     [busy, wait] = useState(false),
     [logs, trace] = useState<string[]>([]),
-    [runs, history] = useState<Run[]>([]),
     [token, key] = useState(""),
     [sample, input] = useState(
       '{"name":"Asha","score":82,"message":"Please help","stage":"new","inactive days":35}',
@@ -312,21 +358,8 @@ function Editor({
     [flush],
   );
   useEffect(() => {
-    if (tab !== "History") return;
-    let live = true;
-    const read = () =>
-      call({ kind: "runs" })
-        .then((r) => {
-          if (live) history(r.runs.filter((v) => v.flow === f.id));
-        })
-        .catch((e) => fail(message(e)));
-    const t = setInterval(read, 5000);
-    void read();
-    return () => {
-      live = false;
-      clearInterval(t);
-    };
-  }, [tab, f.id, call]);
+    if (tab === "History") void refreshRuns().catch((e) => fail(message(e)));
+  }, [tab, refreshRuns]);
   async function action(kind: string, id = f.id) {
     wait(true);
     fail("");
@@ -349,9 +382,7 @@ function Editor({
           : { id, kind, version: version.current },
       );
       if (kind === "retry") {
-        history(
-          (await call({ kind: "runs" })).runs.filter((v) => v.flow === f.id),
-        );
+        await refreshRuns();
         return;
       }
       version.current = r.version;

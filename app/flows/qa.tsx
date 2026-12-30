@@ -1,54 +1,28 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { node, type Run } from "../lib/flow-model";
 import { message } from "../identity-client";
 
 type Mode = "Webhook" | "Duplicate" | "Retry" | "Scheduled";
 type Test = { id: string; label: string; receipt: string; at?: string };
 type Props = {
-  call: (
-    change: object,
-  ) => Promise<{
+  call: (change: object) => Promise<{
     id: string;
     key: string;
     version: number;
-    runs: Run[];
+
     flows: { id: string; version: number; state: string }[];
   }>;
   refresh: () => Promise<void>;
+  runs: Run[];
   zone: string;
 };
 
-export default function WorkflowTests({ call, refresh, zone }: Props) {
+export default function WorkflowTests({ call, refresh, zone, runs }: Props) {
   const [tests, setTests] = useState<Test[]>([]);
-  const [runs, setRuns] = useState<Run[]>([]);
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
   const [delay, seconds] = useState(15);
-  useEffect(() => {
-    if (!tests.length) return;
-    let live = true,
-      pending = false;
-    async function read() {
-      if (pending || document.hidden) return;
-      pending = true;
-      try {
-        const data = await call({ kind: "runs" });
-        if (live) setRuns(data.runs);
-      } catch (e) {
-        if (live) fail(message(e));
-      } finally {
-        pending = false;
-      }
-    }
-    void read();
-    const timer = setInterval(read, 3000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [call, tests]);
-
   async function run(action: () => Promise<void>) {
     wait(true);
     fail("");
@@ -131,7 +105,11 @@ export default function WorkflowTests({ call, refresh, zone }: Props) {
       </p>
       <div className="wf-bar">
         {(["Webhook", "Duplicate", "Retry"] as const).map((m) => (
-          <button key={m} disabled={busy} onClick={() => run(() => start(m, Date.now()))}>
+          <button
+            key={m}
+            disabled={busy}
+            onClick={() => run(() => start(m, Date.now()))}
+          >
             {m === "Webhook"
               ? "Send webhook"
               : m === "Retry"
@@ -183,7 +161,6 @@ export default function WorkflowTests({ call, refresh, zone }: Props) {
                         onClick={() =>
                           run(async () => {
                             await call({ kind: "retry", id: r.id });
-                            setRuns((await call({ kind: "runs" })).runs);
                           })
                         }
                       >
