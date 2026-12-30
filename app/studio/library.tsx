@@ -191,9 +191,23 @@ export default function Library({
                 <small>{v.kind}</small>
                 <span className="st-pill">{v.state}</span>
               </div>
+              {v.kind === "Website" && <small>{v.url}</small>}
               {v.error && <p role="alert">{v.error}</p>}
               <div className="st-row">
                 <small>{new Date(v.modified).toLocaleDateString()}</small>
+                {v.kind === "Website" && v.state === "Failed" && (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        await studio(org, { kind: "retry", id: v.id });
+                        await refresh();
+                      })
+                    }
+                  >
+                    {busy ? "Processing…" : "Retry extraction"}
+                  </button>
+                )}
                 {v.state === "Ready" && (
                   <button
                     disabled={busy}

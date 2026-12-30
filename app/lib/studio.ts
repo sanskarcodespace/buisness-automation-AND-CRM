@@ -50,7 +50,20 @@ export async function studio(
       z.enum(["Bot", "Waiting"]).parse(a.state),
       action.parse(a.input),
     );
-  if (a.kind === "source") {
+  if (a.kind === "source" || a.kind === "retry") {
+    const retry = a.kind === "retry";
+    const key = retry ? id.parse(a.id) : randomUUID();
+    const [previous] = retry
+      ? await q(
+          sql`UPDATE "KnowledgeSource" SET state='Processing',error='',modified=now() WHERE org=${org} AND id=${key} AND kind='Website' AND state='Failed' RETURNING title,kind AS type,body,url`,
+        )
+      : [];
+    if (retry && !previous)
+      throw new Problem(
+        "Only failed website sources can be retried. Refresh the library.",
+        409,
+      );
+
     const { title, type, body, url } = z
       .object({
         title: titleType,
@@ -58,12 +71,12 @@ export async function studio(
         body: z.string().max(2800000),
         url: z.string().trim().max(1800),
       })
-      .parse(a);
-    const key = randomUUID(),
-      link = type === "Website" ? url : "";
-    await q(
-      sql`INSERT INTO "KnowledgeSource"(org,id,title,url,kind,state,body,error) VALUES(${org},${key},${title},${link},${type},'Processing','','') RETURNING id`,
-    );
+      .parse(previous ?? a);
+    const link = type === "Website" ? url : "";
+    if (!retry)
+      await q(
+        sql`INSERT INTO "KnowledgeSource"(org,id,title,url,kind,state,body,error) VALUES(${org},${key},${title},${link},${type},'Processing','','') RETURNING id`,
+      );
     try {
       const content = await extract(type, body, link);
       await db.transaction(async (tx) => {

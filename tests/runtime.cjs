@@ -111,7 +111,12 @@ function get(path, body, origin = "https://relay.example") {
   const v = await signup(db, email, password);
   a.equal((await call("signup", { email, password })).status, 503);
   a.equal(
-    (await call("signup", { email: "qa-0123456789abcdef@relay.test", password })).status,
+    (
+      await call("signup", {
+        email: "qa-0123456789abcdef@relay.test",
+        password,
+      })
+    ).status,
     503,
     "Production must never use local verification",
   );
@@ -213,6 +218,7 @@ function get(path, body, origin = "https://relay.example") {
     config: { ...fresh, sources: [doc.id] },
   });
   a.equal((await get("/widget/" + bot)).status, 200);
+  a.equal((await get("/qa/widget/" + bot)).status, 404);
   const result = await get("/api/widget", { bot, input: { text: "showroom" } });
   a.equal(result.status, 200, result.text);
   a.equal(

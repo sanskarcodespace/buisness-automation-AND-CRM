@@ -7,10 +7,10 @@ import { Shell } from "../shell";
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ workspace?: string }>;
+  searchParams: Promise<{ workspace?: string; qa?: string; bot?: string }>;
 }) {
   const user = (await guard("dashboard"))!;
-  const { workspace } = await searchParams;
+  const { workspace, qa, bot } = await searchParams;
   if (workspace !== undefined && typeof workspace !== "string") notFound();
   let data;
   try {
@@ -19,5 +19,24 @@ export default async function Page({
     if (e instanceof Problem) notFound();
     throw e;
   }
-  return <Shell key={data.org} email={user.email} data={data} />;
+  const local = process.env.NODE_ENV === "development";
+  const start =
+    local && qa === "contacts"
+      ? "Contacts"
+      : local && qa === "knowledge"
+        ? "Knowledge Base"
+        : local && qa === "handoff"
+          ? "Chatbot Builder"
+          : "Overview";
+  const handoff =
+    start === "Chatbot Builder" && typeof bot === "string" ? bot : undefined;
+  return (
+    <Shell
+      key={data.org + start + (handoff ?? "")}
+      start={start}
+      handoff={handoff}
+      email={user.email}
+      data={data}
+    />
+  );
 }

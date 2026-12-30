@@ -10,6 +10,23 @@ module.exports = async (db, uid, org, viewer, foreign) => {
     /denied/,
   );
   await assert.rejects(studio(db, uid, foreign, { kind: "list" }), /denied/);
+  const failedSite = await call("source", {
+    type: "Website",
+    title: "Private page",
+    body: "",
+    url: "http://localhost/",
+  });
+  await assert.rejects(
+    studio(db, viewer, org, { kind: "retry", id: failedSite.id }),
+    /denied/,
+  );
+  await call("retry", failedSite);
+  const retried = (await call("list")).sources.filter(
+    (s) => s.id === failedSite.id,
+  );
+  assert.equal(retried.length, 1);
+  assert.match(retried[0].error, /public HTTPS/);
+  await call("remove", failedSite);
   const { id: pdf } = await call("source", {
     type: "PDF",
     title: "Document",

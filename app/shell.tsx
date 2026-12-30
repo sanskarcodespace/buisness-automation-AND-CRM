@@ -154,12 +154,12 @@ function demoBoard(data: Board): Board {
     notes: [],
   };
 }
-export function Shell({ data, email }: { data: Board; email: string }) {
+export function Shell({ data, email,start:initialPage="Overview",handoff }: { data: Board; email: string;start?:string;handoff?:string }) {
   const router = useRouter();
   const [customer, target] = useState("");
   const [live, save] = useState(data),
     [sample, setDemo] = useState<Board | null>(null),
-    [page, setPage] = useState("Overview"),
+    [page, setPage] = useState(initialPage),
     [panel, show] = useState(""),
     [mobile, menu] = useState(false),
     [fold, collapse] = useState<string[]>([]),
@@ -719,7 +719,7 @@ export function Shell({ data, email }: { data: Board; email: string }) {
           ) : page === "Unified Inbox" ? (
             widgets.Inbox
           ) : !demo && (page === "Chatbot Builder" || page === "Knowledge Base") ? (
-            <Studio key={b.org+page} b={b} send={send} knowledge={page==="Knowledge Base"} />
+            <Studio handoff={page===initialPage?handoff:undefined} key={b.org+page} b={b} send={send} knowledge={page==="Knowledge Base"} />
           ) : !demo && (page === "Contacts" || page === "CRM Pipeline") ? (
             <Crm
               key={page + customer}

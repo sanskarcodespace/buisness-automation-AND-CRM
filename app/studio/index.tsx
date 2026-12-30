@@ -27,9 +27,10 @@ type Data = { bots: Bot[]; sources: Source[] };
 type Props = {
   b: Board;
   knowledge: boolean;
+  handoff?: string;
   send: (c: Change) => Promise<boolean>;
 };
-export default function Studio({ b, knowledge, send }: Props) {
+export default function Studio({ b, knowledge, send, handoff }: Props) {
   const org = b.org,
     write = ["MANAGER", "ADMIN", "OWNER"].includes(b.role);
   const [data, set] = useState<Data>(),
@@ -38,7 +39,7 @@ export default function Studio({ b, knowledge, send }: Props) {
     [notice, tell] = useState(""),
     [id, select] = useState(""),
     [c, edit] = useState(fresh),
-    [tab, view] = useState(write ? "Basics" : "Conversations"),
+    [tab, view] = useState(write && !handoff ? "Basics" : "Conversations"),
     [mobile, size] = useState(false),
     [rev, retry] = useState(0);
   const bot = data?.bots.find((v) => v.id === id);
@@ -52,7 +53,7 @@ export default function Studio({ b, knowledge, send }: Props) {
     let active = true;
     studio<Data>(org, { kind: "list" })
       .then((d) => {
-        if (active) load(d);
+        if (active) load(d, handoff);
       })
       .catch((e) => {
         if (active) fail(e.message);
@@ -60,7 +61,7 @@ export default function Studio({ b, knowledge, send }: Props) {
     return () => {
       active = false;
     };
-  }, [org, rev]);
+  }, [org, rev, handoff]);
   if (b.role === "VIEWER" || (knowledge && !write))
     return (
       <div className="dp">Ask a workspace manager for access to this tool.</div>
@@ -426,6 +427,15 @@ export default function Studio({ b, knowledge, send }: Props) {
                     >
                       Copy script
                     </button>
+                    {process.env.NODE_ENV === "development" && (
+                      <a
+                        href={"/qa/widget/" + id}
+                        target="_blank"
+                        rel="noopener"
+                      >
+                        Open live widget test ↗
+                      </a>
+                    )}
                     <small>
                       Install before the closing body tag. Visitors must be able
                       to reach this Relay origin.

@@ -6,6 +6,9 @@ const { website } = require("../.test-build/knowledge");
 test("Only public HTTPS addresses are fetched, including on redirects", async (t) => {
   const dns = require("node:dns/promises"),
     https = require("node:https");
+  t.mock.method(dns, "lookup", async () => {
+    throw Error("No system DNS");
+  });
   t.mock.method(dns, "resolve4", async (host) => [
     host === "public.example" ? "93.184.216.34" : "127.0.0.1",
   ]);

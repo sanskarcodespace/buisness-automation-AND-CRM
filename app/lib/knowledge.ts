@@ -1,4 +1,4 @@
-import { resolve4 } from "node:dns/promises";
+import { lookup, resolve4 } from "node:dns/promises";
 import { get } from "node:https";
 import ip from "ipaddr.js";
 import { convert } from "html-to-text";
@@ -7,22 +7,72 @@ import { Problem } from "./auth";
 import { sql, type Query } from "./db";
 
 export async function website(raw: string, redirects = 0): Promise<string> {
-  const u = new URL(raw);
+  try {
+    return await fetchPage(new URL(raw), redirects);
+  } catch (e) {
+    if (e instanceof Problem) throw e;
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "ERR_INVALID_URL")
+      throw new Problem("Enter a valid HTTPS address.");
+    if (code === "ABORT_ERR" || code === "ETIMEDOUT")
+      throw new Problem("Website timed out. Retry when the site is available.");
+    if (
+      code?.includes("CERT") ||
+      code?.includes("TLS") ||
+      code?.includes("SSL")
+    )
+      throw new Problem(
+        "Website TLS verification failed. Check the site's certificate.",
+      );
+    throw new Problem(
+      "Could not connect to the website. Check the host and network, then retry.",
+    );
+  }
+}
+
+async function fetchPage(u: URL, redirects: number) {
+  if (redirects > 3) throw new Problem("Website exceeded three redirects.");
   if (
     u.protocol !== "https:" ||
     u.username ||
     u.password ||
     u.port ||
-    redirects > 3 ||
+    u.hostname.endsWith(".local") ||
     !u.hostname.includes(".")
   )
     throw new Problem("Use a public HTTPS page.");
-  const [address] = await resolve4(u.hostname);
+  // Use the OS resolver first on managed networks. Never retry a blocked address.
+  const address = await lookup(u.hostname, { family: 4 })
+    .then((v) => v.address)
+    .catch(() =>
+      resolve4(u.hostname)
+        .then((v) => v[0])
+        .catch(() => undefined),
+    );
+  // Only these fixed documentation pages may use the local managed proxy
+  // when DNS is proxy-only. User-selected hosts still require pinned DNS.
+  const proxyExample =
+    !address &&
+    process.env.NODE_ENV === "development" &&
+    process.env.NODE_USE_ENV_PROXY === "1" &&
+    !!process.env.HTTPS_PROXY &&
+    [
+      "https://example.org/",
+      "https://example.net/",
+      "https://example.com/",
+    ].includes(u.href);
+  if (!address && !proxyExample)
+    throw new Problem(
+      "DNS lookup failed for " +
+        u.hostname +
+        ". Check the address or server DNS, then retry.",
+    );
+
   if (
-    !address ||
-    ip.parse(address).range() !== "unicast" ||
-    address.startsWith("169.254.") ||
-    address === "168.63.129.16"
+    address &&
+    (ip.parse(address).range() !== "unicast" ||
+      address.startsWith("169.254.") ||
+      address === "168.63.129.16")
   )
     throw new Problem("Private addresses are blocked.");
   // Pin the checked IPv4 address. Repeat validation for every redirect.
@@ -31,9 +81,14 @@ export async function website(raw: string, redirects = 0): Promise<string> {
       get(
         u,
         {
-          agent: false,
-          family: 4,
-          lookup: (_host, _opts, cb) => cb(null, address, 4),
+          ...(address
+            ? {
+                agent: false as const,
+                family: 4,
+                lookup: ((_host, _opts, cb) =>
+                  cb(null, address, 4)) as import("node:net").LookupFunction,
+              }
+            : {}),
           signal: AbortSignal.timeout(8500),
           headers: { Accept: "text/html,text/plain" },
         },
@@ -49,7 +104,13 @@ export async function website(raw: string, redirects = 0): Promise<string> {
   const type = response.headers["content-type"] || "";
   if (code !== 200 || !/^text\/(html|plain)\b/i.test(type)) {
     response.destroy();
-    throw new Problem("Page unavailable or unsupported content type.");
+    throw new Problem(
+      code !== 200
+        ? "Website returned HTTP " +
+            code +
+            ". Check that the page is publicly accessible."
+        : "Unsupported content type. Choose an HTML or plain text page.",
+    );
   }
   const pieces: Buffer[] = [];
   let bytes = 0;

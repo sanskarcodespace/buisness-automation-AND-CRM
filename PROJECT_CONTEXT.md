@@ -68,3 +68,9 @@ Build, type checks, lint, migration, backend and production handler tests passed
 ## Phase 5.1 — Local QA access
 
 With the embedded development server running at http://127.0.0.1:3030, npm run qa:account provisions a fresh isolated Relay QA workspace. The CLI creates a private, single-use inbox under ignored .relay, verifies via the normal token flow, completes onboarding, tests password login and dashboard access, then logs out. Credentials are randomly generated and never committed. Existing QA accounts persist in the local database. Production and external databases cannot use the inbox.
+
+## Phase 5.2 — Website extraction and live widget QA
+
+Resolve public IPv4 with the OS resolver and DNS fallback. Keep pinned addresses, HTTPS checks, size limits and per-redirect validation. On proxy-only development machines only the three exact HTTPS example.org, example.net and example.com root URLs may use the managed environment proxy without local DNS. Failed website sources show specific errors and can be retried in place. The original example.org source was successfully re-indexed and found via local search.
+
+On 127.0.0.1:3030 in development, /qa/widget/{published UUID} loads the real /relay.js script. Use the published bot's Widget tab to open it. Contacts, Conversations and Knowledge Base links use the authenticated dashboard. Visitor sessions persist on reload within the same tab and real submissions write to the local CRM. Production returns 404 for the QA page.
