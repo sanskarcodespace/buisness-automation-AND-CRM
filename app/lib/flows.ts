@@ -125,11 +125,18 @@ export async function workflows(
     a = z.record(z.string(), z.unknown()).parse(raw),
     q = db.query;
   await authorize(q, uid, org, "manage");
-  if (a.kind === "runs" || a.kind === "list") {
+  if (a.kind === "runs" || a.kind === "list" || a.kind === "sync") {
     const runs = await q<Run>(
       sql`SELECT id,flow,state,logs,created,due FROM "FlowRun" WHERE org=${org} ORDER BY created DESC LIMIT 80`,
     );
     if (a.kind === "runs") return { runs };
+    // Every workflow mutation advances version. Skip graph downloads on unchanged polls.
+    if (a.kind === "sync" && typeof a.known === "string") {
+      const [current] = await q<{ stamp: string }>(
+        sql`SELECT coalesce(string_agg(id||':'||version, ',' ORDER BY id COLLATE "C"),'') AS stamp FROM "Workflow" WHERE org=${org}`,
+      );
+      if (current.stamp === a.known) return { runs };
+    }
     return {
       runs,
       flows: await q<Flow>(

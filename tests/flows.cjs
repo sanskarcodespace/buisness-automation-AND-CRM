@@ -19,7 +19,36 @@ module.exports = async (db, uid, org, viewer, other) => {
   a.throws(() => check(bad));
   const save = (graph) =>
     call({ kind: "save", name: "Checks", state: "Active", graph });
+  // The second tab keeps its own last-seen library revision.
+  let known;
+  async function sync() {
+    const result = await call({ kind: "sync", known });
+    if (result.flows)
+      known = result.flows
+        .map((f) => f.id + ":" + f.version)
+        .sort()
+        .join(",");
+    return result;
+  }
+  await sync();
+  a.equal((await sync()).flows, undefined);
+  const draft = { kind: "save", name: "Cross-tab", graph: g };
+  const made = await call(draft);
+  const state = async () =>
+    (await sync()).flows.find((f) => f.id === made.id)?.state;
+  a.equal(await state(), "Draft");
+  const activated = await call({ ...draft, ...made, state: "Active" });
+  a.equal(await state(), "Active");
+  const paused = await call({ kind: "pause", ...activated });
+  a.equal(await state(), "Paused");
+  await call({ kind: "delete", ...paused });
+  a.equal(await state(), undefined);
+  await a.rejects(
+    workflows(db, viewer, org, { kind: "sync", known }),
+    /denied/,
+  );
   const flow = await save(g);
+  await sync();
   const run = async (id) =>
     (await call({ kind: "runs" })).runs.find((r) => r.flow === id);
   const contact = await crm(db, uid, org, {
@@ -31,6 +60,9 @@ module.exports = async (db, uid, org, viewer, other) => {
     owner: null,
   });
   await tick(db);
+  const updates = await sync();
+  a.equal(updates.flows, undefined);
+  a.equal(updates.runs.find((r) => r.flow === flow.id).state, "Completed");
   const first = await run(flow.id);
   a.equal(first.state, "Completed", JSON.stringify(first));
   a.equal(

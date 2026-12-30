@@ -46,6 +46,9 @@ export default function Flows({ b }: { b: Board }) {
     [opened, open] = useState<Flow>(),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
+  const channel = useRef<BroadcastChannel | null>(null);
+  const executionStamp = useRef<string | undefined>(undefined);
+  const known = useRef<string | undefined>(undefined);
   const permitted = ["OWNER", "ADMIN"].includes(b.role);
   const call = useCallback(
     async (change: object) => {
@@ -56,6 +59,14 @@ export default function Flows({ b }: { b: Board }) {
       });
       const data = await r.json();
       if (!r.ok) throw Error(data.error || "Please retry.");
+      if (
+        "kind" in change &&
+        ["save", "delete", "pause", "rotate", "revoke", "retry"].includes(
+          String(change.kind),
+        )
+      ) {
+        channel.current?.postMessage("changed");
+      }
       return data as Reply;
     },
     [b.org],
@@ -63,23 +74,34 @@ export default function Flows({ b }: { b: Board }) {
   // One execution snapshot for the library, QA panel and editor. A late
   // poll must never overwrite a newer list or retry response.
   const requests = useRef({ revision: 0, reading: 0 });
-  const sync = useCallback(
-    async (kind: "list" | "runs") => {
-      const request = ++requests.current.revision;
-      requests.current.reading++;
-      try {
-        const data = await call({ kind });
-        if (request !== requests.current.revision) return;
-        if (kind === "list") set(data.flows);
-        history(data.runs);
-      } finally {
-        requests.current.reading--;
+  const refresh = useCallback(async () => {
+    const request = ++requests.current.revision;
+    requests.current.reading++;
+    try {
+      const data = await call({ kind: "sync", known: known.current });
+      if (request !== requests.current.revision) return;
+      if (data.flows) {
+        known.current = data.flows
+          .map((f) => f.id + ":" + f.version)
+          .sort()
+          .join(",");
+        set(data.flows);
       }
-    },
-    [call],
-  );
-  const refresh = useCallback(() => sync("list"), [sync]);
-  const refreshRuns = useCallback(() => sync("runs"), [sync]);
+      // The worker completes runs independently of browser mutations.
+      const stamp = data.runs.map((r) => r.id + ":" + r.state).join(",");
+      if (
+        !document.hidden &&
+        executionStamp.current !== undefined &&
+        executionStamp.current !== stamp
+      )
+        channel.current?.postMessage("executions");
+      executionStamp.current = stamp;
+      history(data.runs);
+    } finally {
+      requests.current.reading--;
+    }
+  }, [call]);
+
   useEffect(() => {
     if (!permitted) return;
     const active = requests.current;
@@ -87,19 +109,35 @@ export default function Flows({ b }: { b: Board }) {
     function poll() {
       if (document.hidden || active.reading) return;
       // Preserve the last snapshot on transient failures and retry next tick.
-      void refreshRuns().catch(() => {});
+      void refresh().catch(() => {});
     }
+    // Only broadcast invalidations. Every tab fetches its own authorised snapshot.
+    const bus =
+      typeof BroadcastChannel === "function"
+        ? new BroadcastChannel("relay:workflows:" + b.org)
+        : null;
+    channel.current = bus;
+    let queued: ReturnType<typeof setTimeout>;
+    if (bus)
+      bus.onmessage = (event) => {
+        if (event.data === "executions" && !document.hidden) return;
+        clearTimeout(queued);
+        queued = setTimeout(() => void refresh().catch(() => {}), 150);
+      };
     const timer = setInterval(poll, 3000);
     document.addEventListener("visibilitychange", poll);
     window.addEventListener("focus", poll);
     return () => {
       active.revision++;
+      clearTimeout(queued);
+      bus?.close();
+      channel.current = null;
       clearTimeout(t);
       clearInterval(timer);
       document.removeEventListener("visibilitychange", poll);
       window.removeEventListener("focus", poll);
     };
-  }, [permitted, refresh, refreshRuns]);
+  }, [permitted, refresh, b.org]);
   async function act(change: object, create = false) {
     wait(true);
     fail("");
@@ -261,8 +299,9 @@ export default function Flows({ b }: { b: Board }) {
         <Editor
           key={opened.id}
           initial={opened}
+          remote={list?.find((v) => v.id === opened.id)}
           runs={runs.filter((r) => r.flow === opened.id)}
-          refreshRuns={refreshRuns}
+          refreshRuns={refresh}
           b={b}
           call={call}
           back={() => {
@@ -280,6 +319,7 @@ export default function Flows({ b }: { b: Board }) {
 function Editor({
   b,
   initial,
+  remote,
   runs,
   refreshRuns,
   call,
@@ -287,6 +327,7 @@ function Editor({
 }: {
   b: Board;
   initial: Flow;
+  remote?: Flow;
   runs: Run[];
   refreshRuns: () => Promise<void>;
   call: Call;
@@ -309,10 +350,32 @@ function Editor({
     pending = useRef<Promise<void>>(Promise.resolve()),
     saved = useRef(initial),
     latest = useRef(initial);
+  useEffect(() => {
+    if (
+      busy ||
+      saving !== "Saved" ||
+      !remote ||
+      remote.version <= version.current
+    )
+      return;
+    const timer = setTimeout(() => {
+      if (latest.current !== saved.current || remote.version <= version.current)
+        return;
+      version.current = remote.version;
+      latest.current = saved.current = remote;
+      set(remote);
+      undo([]);
+      redo([]);
+      trace([]);
+      key("");
+      fail("");
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [remote, busy, saving]);
   const g = f.graph,
     n = g.nodes.find((v) => v.id === selected) || g.nodes[0],
     active = f.state === "Active",
-    locked = busy || active;
+    locked = busy || active || !remote;
   function change(v: Flow) {
     latest.current = v;
     set(v);
@@ -416,7 +479,7 @@ function Editor({
         <button
           aria-label="All workflows"
           disabled={busy}
-          onClick={() => action("back")}
+          onClick={() => (!remote ? back() : action("back"))}
         >
           <ArrowLeft size={16} />
         </button>
@@ -454,7 +517,7 @@ function Editor({
           <Redo2 size={16} />
         </button>
         <button
-          disabled={busy}
+          disabled={busy || !remote}
           className="primary"
           onClick={() => action(active ? "pause" : "save")}
         >
@@ -462,6 +525,12 @@ function Editor({
           {active ? "Pause" : "Activate"}
         </button>
       </div>
+      {!remote && (
+        <p role="alert">
+          This workflow was deleted in another tab. Return to the library to
+          view current workflows.
+        </p>
+      )}
       <div className="wf-tabs">
         {["Steps", "Test run", "History", "Connections"].map((t, i) => {
           const Icon = [Workflow, FlaskConical, History, Plug][i];
