@@ -36,13 +36,7 @@ import type { Board } from "../lib/board";
 import { simulation, empty, type Command, type Query } from "./simulation";
 import "./mail.css";
 const path = "/api/identity/inbox";
-const time = (v: string) =>
-  new Date(v).toLocaleString("en-IN", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+import { messageTime } from "../lib/mail-model";
 type Props = {
   b: Board;
   open: (id: string) => void;
@@ -83,6 +77,23 @@ export default function MailboxView({
   const data = local ? sim.list(channel, id, q) : box,
     t = data?.selected?.id === id ? data.selected : null;
   const lock = useRef(false);
+  const pane = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport,
+      el = pane.current;
+    if (!id || !viewport || !el) return;
+    const size = () => {
+      el.style.setProperty("--chat-height", viewport.height + "px");
+      el.style.setProperty("--chat-top", viewport.offsetTop + "px");
+    };
+    size();
+    viewport.addEventListener("resize", size);
+    viewport.addEventListener("scroll", size);
+    return () => {
+      viewport.removeEventListener("resize", size);
+      viewport.removeEventListener("scroll", size);
+    };
+  }, [id]);
   function filter(v: Partial<Query>) {
     update({ ...q, page: 0, ...v });
   }
@@ -178,7 +189,7 @@ export default function MailboxView({
     }
   }
   return (
-    <div className={"om" + (id ? " om-open" : "")}>
+    <div ref={pane} className={"om" + (id ? " om-open" : "")}>
       <div className="om-tabs">
         {["Website", "Simulation", ...channels.slice(1)].map((c) => (
           <button
@@ -347,7 +358,7 @@ export default function MailboxView({
                   <span className="om-row">
                     <strong>{v.name}</strong>
                     {v.unread > 0 && <span className="om-dot">{v.unread}</span>}
-                    <small>{time(v.modified)}</small>
+                    <small>{messageTime(v.modified, b.profile.zone)}</small>
                   </span>
                   <span className="om-last">{v.last}</span>
                   <span className="om-row">
@@ -518,7 +529,7 @@ function Conversation(
                   : m.role === "Bot"
                     ? "Assistant"
                     : m.role}
-                {m.at ? " · " + time(m.at) : ""}
+                {m.at ? " · " + messageTime(m.at, b.profile.zone) : ""}
               </small>
               <div>
                 {m.body}
@@ -538,7 +549,7 @@ function Conversation(
               {t.notes.map((v, i) => (
                 <div key={i}>
                   <small>
-                    {author(v.author)} · {time(v.at)}
+                    {author(v.author)} · {messageTime(v.at, b.profile.zone)}
                   </small>
                   <p>{v.text}</p>
                 </div>

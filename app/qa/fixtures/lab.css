@@ -1,0 +1,71 @@
+.fixture-lab {
+  width: min(660px, 94%);
+  margin: 4vh auto;
+  padding: clamp(16px, 4vw, 34px);
+  border-radius: 18px;
+  border: 1px solid #dce5e1;
+  background: #fff;
+  box-shadow: 0 12px 50px #2040310d;
+  overflow-wrap: anywhere;
+}
+.fixture-lab small,
+.fixture-lab a {
+  font-weight: 650;
+  color: #007859;
+}
+.fixture-lab h1 {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+.fixture-lab h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin-top: 10px;
+}
+.fixture-lab p {
+  color: #53665e;
+}
+.fixture-lab fieldset,
+.fixture-lab label {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 14px 0;
+}
+.fixture-lab :is(nav, form, fieldset > div) {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.fixture-lab :is(input, select, button) {
+  min-width: 0;
+  max-width: 100%;
+  background: #f6faf8;
+  border: 1px solid #dae6df;
+  padding: 10px 14px;
+  border-radius: 10px;
+  flex: auto;
+}
+.fixture-lab fieldset > button {
+  background: #007859;
+  color: white;
+}
+.fixture-lab button:disabled {
+  opacity: 0.55;
+}
+.fixture-lab [role="status"] {
+  white-space: pre-wrap;
+  background: #ebf8f2;
+  padding: 12px;
+}
+.fixture-lab [role="status"]:empty {
+  display: none;
+}
+.fixture-lab [role="alert"] {
+  color: #98251c;
+}
+.fixture-lab nav {
+  margin-top: 14px;
+}

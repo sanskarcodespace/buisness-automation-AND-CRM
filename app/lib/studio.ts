@@ -114,7 +114,7 @@ export async function studio(
   if (a.kind === "threads")
     return {
       threads: await q(
-        sql`SELECT id,messages,state,modified FROM "BotThread" WHERE org=${org} AND (${role !== "AGENT"} OR assignee IS NULL OR assignee=${uid}) AND bot=${id.parse(a.id)} ORDER BY (state='Waiting') DESC,modified DESC LIMIT 100 OFFSET ${z
+        sql`SELECT id,messages,state,coalesce(messages->-1->>'at',to_char(modified,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) AS modified FROM "BotThread" WHERE org=${org} AND (${role !== "AGENT"} OR assignee IS NULL OR assignee=${uid}) AND bot=${id.parse(a.id)} ORDER BY (state='Waiting') DESC,modified DESC LIMIT 100 OFFSET ${z
           .int()
           .min(0)
           .parse(a.offset ?? 0)}::int`,

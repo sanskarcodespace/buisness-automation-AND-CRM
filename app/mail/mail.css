@@ -432,3 +432,68 @@
     font-size: 16px;
   }
 }
+
+@media (max-width: 850px) {
+  body:has(.om.om-open) {
+    overflow: hidden;
+  }
+  .om.om-open {
+    position: fixed;
+    inset: var(--chat-top, 0px) 0 auto;
+    height: var(--chat-height, 100dvh);
+    padding-top: env(safe-area-inset-top, 0px);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    z-index: 60;
+  }
+  .om-open .om-tabs {
+    display: none;
+  }
+  .om-open .om-layout {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    border: 0;
+    border-radius: 0;
+  }
+  .om-open .om-chat {
+    overflow: hidden;
+  }
+  .om-open .om-log {
+    min-height: 0;
+  }
+  .om-open .om-compose {
+    flex-shrink: 0;
+  }
+  .om-open .om-compose textarea {
+    max-height: 15dvh;
+  }
+  .om-open .om-warning,
+  .om-open .derror {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .om-open .om-bar {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+  .om-open .om-bar small {
+    width: auto;
+  }
+  .om-open .om-bar > * {
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 850px) and (max-height: 500px) {
+  .om-open .om-head {
+    min-height: 44px;
+    padding-block: 3px;
+  }
+  .om-open .om-bar {
+    padding-bottom: 2px;
+  }
+}

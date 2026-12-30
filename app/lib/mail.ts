@@ -98,7 +98,7 @@ export async function mail(
       state = search.parse(a.state),
       page = z.int().min(0).max(100000).default(0).parse(a.page);
     const from = sql`FROM "BotThread" t JOIN "Chatbot" b ON b.id=t.bot AND b.org=t.org LEFT JOIN "CrmRows" c ON c.org=t.org AND c.id=t.contact AND (${!agent} OR c.owner=${uid}) WHERE ${visible}`;
-    const fields = sql`t.id,t.assignee,t.priority,t.status,t.state,t.labels,t.modified,t.inbound,${unseen} unread,'Website'::text channel,coalesce(c.data->>'name','Visitor '||upper(left(t.id,5))) AS name, coalesce(b.published->>'name',b.draft->>'name') AS "botName", t.messages->-1->>'body' AS last`;
+    const fields = sql`t.id,t.assignee,t.priority,t.status,t.state,t.labels,coalesce(t.messages->-1->>'at',to_char(t.modified,'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) AS modified,t.inbound,${unseen} unread,'Website'::text channel,coalesce(c.data->>'name','Visitor '||upper(left(t.id,5))) AS name, coalesce(b.published->>'name',b.draft->>'name') AS "botName", t.messages->-1->>'body' AS last`;
     const rows = await q<
       Summary & { total: number }
     >(sql`SELECT ${fields},count(*) over()::int total ${from}

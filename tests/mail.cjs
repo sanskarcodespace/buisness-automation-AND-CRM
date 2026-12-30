@@ -19,6 +19,11 @@ module.exports = async (
     mail(db, user, org, { id, ...props, kind });
   const fetch = async () => (await run("list")).selected;
   const t = await fetch();
+  const { messageTime } = require("../.test-build/mail-model");
+  assert.equal(t.modified, t.messages.at(-1).at);
+  assert.match(messageTime("2026-12-30T10:11:00.000Z", "Asia/Kolkata"), /3:41/);
+  assert.match(messageTime("2026-12-30T10:11:00.000Z", "UTC"), /10:11/);
+
   assert.equal(t.state, "Waiting");
   assert.equal(t.customer.name, "Widget visitor");
   assert.ok(t.unread > 0);

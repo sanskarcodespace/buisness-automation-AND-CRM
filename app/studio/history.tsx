@@ -1,8 +1,16 @@
 import { useEffect, useState } from "react";
-import { downloadFile, type Upload } from "../lib/mail-model";
+import { messageTime, downloadFile, type Upload } from "../lib/mail-model";
 import { post, studio, type Thread } from "../lib/bot-model";
 import { Transcript } from "./chat";
-export default function History({ org, id }: { org: string; id: string }) {
+export default function History({
+  org,
+  id,
+  zone,
+}: {
+  org: string;
+  id: string;
+  zone: string;
+}) {
   const [list, set] = useState<Thread[]>([]),
     [key, open] = useState(""),
     [rev, refresh] = useState(0),
@@ -64,7 +72,7 @@ export default function History({ org, id }: { org: string; id: string }) {
           >
             <span>{t.messages.at(-1)?.body.slice(0, 54)}</span>
             <small>
-              {t.state} · {new Date(t.modified).toLocaleString()}
+              {t.state} · {messageTime(t.modified, zone)}
             </small>
           </button>
         ))}

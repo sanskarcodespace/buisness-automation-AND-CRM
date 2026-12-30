@@ -75,3 +75,13 @@ export function downloadFile({ name, content }: Upload) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
+
+export function messageTime(value: string, zone: string) {
+  return new Date(value).toLocaleString("en-IN", {
+    timeZone: zone,
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}

@@ -243,6 +243,7 @@ function get(path, body, origin = "https://relay.example") {
   });
   a.equal(JSON.parse(updates.text).messages.at(-1).body, "I can help.");
   a.ok(!updates.text.includes("Private annotation"));
+  a.equal((await get("/qa/fixtures")).status, 404);
   a.equal((await get("/qa/fixtures/Relay-hours.pdf")).status, 404);
   console.log(
     "PASS website to inbox, private notes, public reply and fixture isolation",

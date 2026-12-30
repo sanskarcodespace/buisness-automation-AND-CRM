@@ -237,7 +237,7 @@ export default function Studio({ b, knowledge, send, handoff }: Props) {
       </div>
       {tab === "Conversations" ? (
         id ? (
-          <History key={id} org={org} id={id} />
+          <History zone={b.profile.zone} key={id} org={org} id={id} />
         ) : (
           <p>Save an assistant to view conversations.</p>
         )
