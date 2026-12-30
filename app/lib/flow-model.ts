@@ -7,6 +7,7 @@ export const triggers = [
   "Score changed",
   "Follow-up due",
   "Scheduled",
+  "Campaign completed",
   "Webhook",
 ] as const;
 export const actions = [
@@ -148,6 +149,9 @@ export function check(g: Graph) {
       throw Error(
         "Use a single trigger and connect each step once, without loops.",
       );
+    if (g.trigger === "Campaign completed" &&
+      !["Trigger","Condition","Notify","Delay","Simulate message"].includes(n.type))
+      throw Error("Campaign simulations allow only conditions, delays, notifications and simulated messages.");
     seen.add(id);
     if (n.type === "Condition" && (!n.next || !n.no))
       throw Error("Connect both Yes and No branches.");

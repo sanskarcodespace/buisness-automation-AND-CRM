@@ -250,6 +250,7 @@ async function test() {
     await require("./studio.cjs")(db, uid, org, other.uid, foreign);
     await require("./flows.cjs")(db, uid, org, other.uid, foreign);
     await require("./n8n.cjs")(db, uid, org, other.uid, foreign);
+    await require("./campaigns.cjs")(db, uid, org, other.uid, foreign);
     await limit(q, "test", 1);
     await a.rejects(limit(q, "test", 1), /Too many/);
     await q(sql`UPDATE "Session" SET expires=now() RETURNING uid`);

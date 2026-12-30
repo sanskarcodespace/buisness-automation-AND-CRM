@@ -1,3 +1,4 @@
+import { campaigns } from "../../../lib/campaigns";
 import { settings } from "../../../lib/n8n";
 import { workflows } from "../../../lib/flows";
 import { mail } from "../../../lib/mail";
@@ -99,6 +100,7 @@ export async function POST(
         "board",
         "notifications",
         "crm",
+        "campaigns",
         "n8n",
         "flows",
         "studio",
@@ -116,6 +118,11 @@ export async function POST(
         if (!u.done) throw new Problem("Complete onboarding first.", 403);
         await limit(q, "notifications:" + u.uid, 1800);
         return reply({ notes: await notifications(q, u.uid, body.org) });
+      }
+      if(action==="campaigns"){
+        if(!u.done)throw new Problem("Complete onboarding first.",403);
+        await limit(q,"campaigns:"+u.uid,300)
+        return reply(await campaigns(db,u.uid,body))
       }
       if (action === "n8n") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);

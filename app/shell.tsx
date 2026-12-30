@@ -63,6 +63,7 @@ import { PipelineSummary, SalesSummary } from "./desk/sales-summary";
 const Connections = dynamic(() => import("./flows/connections"), {
   ssr: false,
 });
+const Campaigns = dynamic(()=>import("./campaigns"),{loading:()=> <p className="dskeleton">Loading campaigns…</p>});
 const Flows = dynamic(() => import("./flows"), {
   ssr: false,
   loading: () => <div className="dp dskeleton">Opening workflows…</div>,
@@ -831,7 +832,7 @@ export function Shell({
             <CalendarView {...actions} />
           ) : page === "Integrations" && !demo ? (
             <Connections b={b} key={b.org} />
-          ) : page === "Workflows" && !demo ? (
+          ) : page==="Campaigns"&&!demo?(<Campaigns key={b.org} org={b.org} role={b.role} zone={b.profile.zone}/>): page === "Workflows" && !demo ? (
             <Flows key={b.org} b={b} />
           ) : page === "Unified Inbox" ? (
             demo ? (

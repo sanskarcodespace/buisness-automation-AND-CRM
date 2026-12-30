@@ -1,3 +1,4 @@
+import {campaignTick} from "./campaigns";
 import { tick } from "./flows";
 import { database } from "./db";
 const shared = globalThis as typeof globalThis & {
@@ -11,6 +12,7 @@ export function startWorker() {
     shared.relayBusy = true;
     try {
       await tick(await database());
+      await campaignTick(await database());
     } catch {
       console.error(
         "Relay workflow worker failed. Check database and migrations.",

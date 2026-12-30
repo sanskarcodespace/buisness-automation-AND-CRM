@@ -1,0 +1,324 @@
+.desk .cm {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  max-width: 1380px;
+  margin: auto;
+  color: var(--fg);
+  font-size: 14px;
+}
+.cm :is(fieldset, article, aside, .cmrow > *, .cmcompose > *) {
+  min-width: 0;
+}
+.cm fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cm h2,
+.cm h3,
+.cm p,
+.cm h4 {
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.cm h2 {
+  font-size: 26px;
+  font-weight: 650;
+}
+.cm h3 {
+  font-size: 18px;
+}
+.cm small,
+.cm p {
+  display: block;
+  color: var(--sub);
+  line-height: 1.6;
+}
+.cm small {
+  font-size: 12px;
+}
+.cm p[role="alert"] {
+  color: #ce633e;
+}
+.cm article,
+.cm aside,
+.cmfoot {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  padding: clamp(12px, 2vw, 24px);
+}
+.cm article,
+.cm aside {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cm .cmrow,
+.cm .cmsteps {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cm .split {
+  justify-content: space-between;
+}
+.cm .cmrow:has(label:not(.cmcheck)) {
+  align-items: end;
+}
+.cm .cmrow label {
+  flex: 1 1 130px;
+}
+.cm button,
+.cm input,
+.cm select,
+.cm textarea {
+  font: inherit;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--fg);
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 9px 12px;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+}
+.cm button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 38px;
+}
+.cm button:hover:not(:disabled),
+.cm button[aria-pressed="true"],
+.cm button[aria-current="step"],
+.cm .cmtoday {
+  background: var(--wash);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.cm .cmprimary,
+.cm .cmprimary:hover:not(:disabled) {
+  background: #007759;
+  color: white;
+  border-color: #007759;
+}
+.cm button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+.cm :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.cm label,
+.cm .cmblock {
+  display: grid;
+  gap: 7px;
+  font-weight: 500;
+  font-size: 13px;
+}
+.cm input,
+.cm select,
+.cm textarea {
+  width: 100%;
+  min-height: 42px;
+}
+.cm textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+.cm .cmcheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.cm .cmcheck input {
+  min-height: 18px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.cm .cmtiles,
+.cm .cmstats,
+.cm .cmcompose,
+.cm .cmreport {
+  display: grid;
+  gap: 12px;
+}
+.cm .cmtiles {
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+}
+.cm .cmtiles button {
+  justify-content: space-between;
+  text-align: left;
+  padding: 17px;
+}
+.cm .cmstats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.cm .cmstats button {
+  align-items: start;
+  flex-direction: column;
+  padding: 16px;
+  text-align: left;
+}
+.cm .cmstats strong {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.cm .cmline {
+  display: grid;
+  gap: 12px;
+  padding: 15px 0;
+  border-top: 1px solid var(--edge);
+}
+.cm .cmline strong {
+  font-size: 15px;
+}
+.cm .cmpill {
+  font-size: 12px;
+  padding: 5px 10px;
+  color: var(--accent);
+  background: var(--wash);
+  border-radius: 20px;
+}
+.cm .cmcompose {
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 1fr);
+  align-items: start;
+}
+.cm .cmblock,
+.cm .cmdevice {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--canvas);
+  border: 1px solid var(--edge);
+}
+.cm .cmdevice {
+  max-width: 260px;
+  width: 100%;
+  margin: auto;
+  min-height: 240px;
+  border: 4px solid var(--edge);
+  border-radius: 24px;
+}
+.cm .cmdevice.wide {
+  max-width: none;
+  border-radius: 10px;
+}
+.cm .cmdevice p,
+.cm .cmmedia {
+  white-space: pre-wrap;
+  margin: 12px 0;
+  background: var(--wash);
+  border-radius: 12px 12px 12px 2px;
+  padding: 10px;
+  color: var(--fg);
+}
+.cm .cmreport {
+  grid-template-columns: repeat(auto-fit, minmax(68px, 1fr));
+  padding: 10px 0;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.cm .cmchart,
+.cm .cmcal {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.cm .cmchart button {
+  flex-direction: column;
+  justify-content: end;
+  padding: 10px 2px;
+  border: 0;
+  font-size: 12px;
+}
+.cm .cmchart i,
+.cm .cmbar {
+  width: 55%;
+  background: var(--accent);
+  border-radius: 5px;
+  display: block;
+  height: 6px;
+}
+.cm .cmcal > div {
+  border: 1px solid var(--edge);
+  min-height: 86px;
+  border-radius: 8px;
+  padding: 6px;
+}
+.cm .cmcal button {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  background: var(--wash);
+  color: var(--accent);
+  padding: 3px;
+  width: 100%;
+}
+.cm summary {
+  cursor: pointer;
+}
+.cm [role="status"]:empty {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .cm .cmcompose {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cm .cmstats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .cm .cmchart {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cm .cmcal {
+    gap: 2px;
+  }
+  .cm .cmcal > div {
+    padding: 2px;
+    min-height: 64px;
+  }
+  .cm .cmstats button {
+    padding: 10px;
+  }
+  .cm .cmrow button {
+    min-height: 42px;
+  }
+  .cm .cmsteps {
+    gap: 4px;
+  }
+  .cm .cmsteps button {
+    flex: 1 1 30%;
+    padding: 7px 3px;
+  }
+  .cm .cmstats strong {
+    font-size: 20px;
+  }
+  .cm .cmfoot {
+    padding: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm * {
+    transition: none !important;
+  }
+}

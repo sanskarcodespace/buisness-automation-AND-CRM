@@ -66,6 +66,8 @@ model PasswordReset {
 }
 
 model Organisation {
+  campaigns Campaign[]
+  campaignAssets CampaignAsset[]
   n8n N8nConnection?
   workflows Workflow[]
   snippets SavedReply[]
@@ -573,4 +575,44 @@ model N8nConnection {
   live Boolean @default(false)
   enabled DateTime? @db.Timestamptz(6)
   checks Json @default("[]")
+}
+
+model Campaign {
+ org String
+ workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ id String @id
+ actor String
+ config Json
+ state String
+ version Int @default(0)
+ due DateTime? @db.Timestamptz(6)
+ step Int @default(0)
+ cycle Int @default(0)
+ audience Json @default("[]")
+ issue String @default("")
+ modified DateTime @default(now()) @db.Timestamptz(6)
+ receipts CampaignReceipt[]
+ @@unique([org,id])
+ @@index([state,due])
+ @@index([org,modified])
+}
+model CampaignReceipt {
+ org String
+ campaign String
+ recipient String
+ cycle Int
+ step Int
+ result Json
+ created DateTime @default(now()) @db.Timestamptz(6)
+ parent Campaign @relation(fields:[org,campaign],references:[org,id],onDelete:Cascade,onUpdate:NoAction)
+ @@id([campaign,recipient,cycle,step])
+ @@index([org,recipient,created])
+}
+model CampaignAsset {
+ org String
+ workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade,onUpdate:NoAction)
+ kind String
+ name String
+ data Json
+ @@id([org,kind,name])
 }

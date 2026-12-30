@@ -36,6 +36,7 @@ async function test() {
           "Existing tenant",
         );
         a.equal((await next.query(sql`SELECT id FROM "Task"`)).length, 0);
+        a.equal((await next.query(sql`SELECT id FROM "Campaign"`)).length, 0);
         a.equal(
           (
             await next.query(
@@ -46,7 +47,7 @@ async function test() {
         );
         a.equal(
           (await next.query(sql`SELECT name FROM "_relay_versions"`)).length,
-          7,
+          (await fs.readdir("prisma/migrations")).filter(n=>/^\d+_/.test(n)).length,
         );
       } finally {
         await next.close();
