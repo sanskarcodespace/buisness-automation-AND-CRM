@@ -120,3 +120,8 @@ The workflow library, History and local test panel share one run snapshot. Poll 
 ## Phase 8.2 — Cross-tab workflow updates
 
 Workspace-specific BroadcastChannel messages signal changes without sharing records. Each tab checks the authorised library revision and refreshes runs. Visible tabs poll every three seconds and recheck on focus. Editors accept newer saved versions only when idle and clean. Regression tests cover creation, activation, pause, deletion, permission denial and run-only changes. Chrome verified a new webhook appearing and completing across two open tabs without reloading. Live n8n remains disabled.
+
+## Phase 8.3 — authenticated outbound n8n
+Three new workflows on workflow.ace10x.com use JWT Auth with the Relay RS256 public key. Provisioning with RELAY_N8N_SIGNING_KEY (base64 PKCS8 RSA DER), RELAY_N8N_KEY and RELAY_N8N_ORG stores the signing key under workspace-bound AES-GCM and clears inbound auth and target. Keep local keys private in ignored .env.local. Legacy header credentials remain supported. Live customer forwarding and inbound are off.
+
+Dashboard ?qa=n8n tests only synthetic fixtures. A 401/403 must precede signed acceptance and a duplicate acknowledgement. Chrome confirmed persisted checks for n8n executions 1383–1388. The existing dev server refused outbound network requests. npm run verify:n8n starts the optional local synthetic worker using authenticated jobs under .relay, with no network listener or customer payloads. Direct outbound connectivity from the Next process needs verification before enabling real events. Keep inbound off pending a secure HTTPS endpoint.

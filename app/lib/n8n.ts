@@ -1,4 +1,6 @@
 import {
+  createPrivateKey,
+  createHmac,
   createCipheriv,
   createDecipheriv,
   randomBytes,
@@ -20,6 +22,7 @@ import {
 } from "./n8n-model";
 type Connection = {
   secret: string | null;
+  inbound: string | null;
   live: boolean;
   enabled: Date | null;
   target: string | null;
@@ -56,35 +59,95 @@ function open(org: string, secret: string) {
 async function connection(q: Query, org: string) {
   return (
     await q<Connection>(
-      sql`SELECT secret,live,enabled,target,checks FROM "N8nConnection" WHERE org=${org}`,
+      sql`SELECT secret,inbound,live,enabled,target,checks FROM "N8nConnection" WHERE org=${org}`,
     )
   )[0];
+}
+function signingKey(value: string) {
+  const key = createPrivateKey({
+    key: Buffer.from(value, "base64"),
+    type: "pkcs8",
+    format: "der",
+  });
+  if (
+    key.asymmetricKeyType !== "rsa" ||
+    (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048
+  )
+    throw new Problem("Invalid RSA signing key.");
+  return key;
 }
 async function post(
   org: string,
   secret: string,
   payload: ReturnType<typeof envelope>,
+  probe: "unsigned" | "replay" | "normal" = "normal",
 ) {
   const token = open(org, secret);
   try {
+    const signed = token.startsWith("rs256:");
+    const auth: Record<string, string> = {};
+    if (!signed) auth["X-Relay-Key"] = token;
+    else if (probe !== "unsigned") {
+      const { SignJWT } = await import("jose");
+      auth.Authorization =
+        "Bearer " +
+        (await new SignJWT({ ...payload })
+          .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+          .setIssuer("relay")
+          .setAudience(path(org, payload.route))
+          .setJti(payload.id)
+          .setIssuedAt()
+          .setExpirationTime("60s")
+          .sign(signingKey(token.slice(6))));
+    }
     const r = await fetch(host + "/webhook/" + path(org, payload.route), {
       method: "POST",
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(15000),
       headers: {
         "Content-Type": "application/json",
-        "X-Relay-Key": token,
+        ...auth,
         "Idempotency-Key": payload.id,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(signed ? {} : payload),
     });
+    if (probe === "unsigned") {
+      await r.body?.cancel();
+      if (![401, 403].includes(r.status))
+        throw new Problem(
+          "Unsigned request returned HTTP " + r.status + " instead of 401/403.",
+        );
+      return "Unsigned rejected (" + r.status + ")";
+    }
+    if (signed && r.ok) {
+      const ack = await r.json().catch(() => null);
+      if (
+        !ack ||
+        !/^\d+$/.test(ack.execution) ||
+        (ack.duplicate !== true &&
+          (ack.id !== payload.id || (payload.test && ack.accepted !== true)))
+      )
+        throw new Problem("Missing n8n acknowledgement.");
+      if (
+        (probe === "replay" && !ack.duplicate) ||
+        (payload.test && probe === "normal" && ack.duplicate)
+      )
+        throw new Problem("Unexpected duplicate status.");
+      return (
+        "HTTP " +
+        r.status +
+        " · execution #" +
+        ack.execution +
+        (ack.duplicate ? " skipped duplicate" : " accepted")
+      );
+    }
     await r.body?.cancel();
     if (!r.ok)
       throw new Problem(
         "n8n returned HTTP " +
           r.status +
-          ". Check the published path and header authentication.",
+          ". Check the published path and authentication.",
       );
     return "HTTP " + r.status + " accepted";
   } catch (e) {
@@ -93,6 +156,108 @@ async function post(
       "n8n unreachable or timed out. Check execution history before retrying.",
     );
   }
+}
+async function checkSigned(
+  org: string,
+  secret: string,
+  fixture: ReturnType<typeof envelope>,
+) {
+  if (!fixture.test) throw new Problem("Synthetic checks only.");
+  const rejected = await post(org, secret, fixture, "unsigned");
+  const accepted = await post(org, secret, fixture);
+  const duplicate = await post(org, secret, fixture, "replay");
+  return (
+    fixture.route +
+    " · " +
+    rejected +
+    " · signed retry: " +
+    accepted +
+    " · " +
+    duplicate
+  );
+}
+// Local diagnostic worker only ever accepts signed requests for built-in fixtures.
+function proof(text: string, key: string) {
+  return createHmac("sha256", key)
+    .update("relay-check-v1:" + text)
+    .digest("hex");
+}
+async function workerCheck(org: string, secret: string, route: Route) {
+  if (
+    process.env.NODE_ENV !== "development" ||
+    process.env.RELAY_N8N_ORG !== org
+  )
+    return;
+  const fs = await import("node:fs/promises");
+  const beat = await fs.stat(".relay/check-worker").catch(() => null);
+  if (!beat || Date.now() - beat.mtimeMs > 5000) return;
+  const id = randomUUID(),
+    at = Date.now(),
+    key = open(org, secret);
+  const base = ".relay/check-" + id;
+  const input = JSON.stringify({ id, org, route, at });
+  await fs.writeFile(
+    base + ".tmp",
+    JSON.stringify({ input, mac: proof(input, key) }),
+    { mode: 0o600, flag: "wx" },
+  );
+  await fs.rename(base + ".tmp", base + ".request");
+  try {
+    while (Date.now() - at < 24000) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const response = await fs
+        .readFile(base + ".result", "utf8")
+        .catch(() => null);
+      if (!response) continue;
+      const { result, mac } = JSON.parse(response);
+      if (typeof result !== "string" || mac !== proof(id + result, key))
+        throw new Problem("Invalid local test response.");
+      return "Local worker · " + result;
+    }
+    throw new Problem("Test worker timed out. Check n8n before retrying.");
+  } finally {
+    await Promise.all(
+      [".request", ".result"].map((ext) =>
+        fs.unlink(base + ext).catch(() => {}),
+      ),
+    );
+  }
+}
+export async function processCheck(job: unknown) {
+  const { input, mac } = z
+    .object({ input: z.string().max(512), mac: z.string() })
+    .parse(job);
+  const key =
+    "rs256:" + z.string().min(1).parse(process.env.RELAY_N8N_SIGNING_KEY);
+  const { id, org, route, at } = z
+    .object({
+      id: z.uuid(),
+      org: z.uuid(),
+      route: z.enum(routes),
+      at: z.number(),
+    })
+    .parse(JSON.parse(input));
+  if (
+    org !== process.env.RELAY_N8N_ORG ||
+    Math.abs(Date.now() - at) > 5000 ||
+    mac !== proof(input, key)
+  )
+    throw new Error("Invalid check");
+  const fixture = envelope(
+    route,
+    defaults[route],
+    sample,
+    "connection.test",
+    id,
+    true,
+  );
+  const result = await checkSigned(org, seal(org, key), fixture).catch(
+    (e) =>
+      route +
+      " · Failed · " +
+      (e instanceof Problem ? e.message : "Connection error"),
+  );
+  return { result, mac: proof(id + result, key) };
 }
 export async function deliver(
   q: Query,
@@ -145,21 +310,31 @@ export async function settings(
       RELAY_N8N_OUTBOUND: out,
       RELAY_N8N_INBOUND: incoming,
     } = process.env;
-    if (
-      id !== org ||
-      !out ||
-      !incoming ||
-      out === incoming ||
-      ![out, incoming].every((t) => /^[a-f0-9]{64}$/.test(t))
-    )
-      throw new Problem(
-        "Set RELAY_N8N_ORG to this workspace and supply two distinct 64-character lowercase hex tokens on the server.",
+    const signing = process.env.RELAY_N8N_SIGNING_KEY;
+    if (signing && id === org) {
+      signingKey(signing);
+      await q(
+        sql`UPDATE "N8nConnection" SET secret=${seal(org, "rs256:" + signing)},inbound=NULL,target=NULL,live=false,enabled=NULL,checks='[]' WHERE org=${org} RETURNING org`,
       );
-    await q(
-      sql`UPDATE "N8nConnection" SET secret=${seal(org, out)},inbound=${digest(incoming)}, live=false,enabled=NULL,checks='[]' WHERE org=${org} RETURNING org`,
-    );
+    } else {
+      if (
+        id !== org ||
+        !out ||
+        !incoming ||
+        out === incoming ||
+        ![out, incoming].every((t) => /^[a-f0-9]{64}$/.test(t))
+      )
+        throw new Problem(
+          "Set RELAY_N8N_ORG to this workspace and supply two distinct 64-character lowercase hex tokens on the server.",
+        );
+      await q(
+        sql`UPDATE "N8nConnection" SET secret=${seal(org, out)},inbound=${digest(incoming)}, live=false,enabled=NULL,checks='[]' WHERE org=${org} RETURNING org`,
+      );
+    }
   }
   if (a.kind === "target") {
+    if (c.secret && !c.inbound)
+      throw new Problem("Inbound is disabled for signed outbound delivery.");
     if (a.target && !options.some((o) => o.id === a.target))
       throw new Problem("Choose an active local webhook workflow.");
     await q(
@@ -198,7 +373,11 @@ export async function settings(
     if (a.kind === "test") {
       if (!c.secret) throw new Problem("Provision server credentials first.");
       try {
-        result = r + " · " + (await post(org, c.secret, fixture));
+        if (!c.inbound) {
+          result =
+            (await workerCheck(org, c.secret, r)) ??
+            (await checkSigned(org, c.secret, fixture));
+        } else result = r + " · " + (await post(org, c.secret, fixture));
       } catch (e) {
         result =
           r +
@@ -212,6 +391,7 @@ export async function settings(
   }
   const v = await connection(q, org);
   return {
+    signed: !!v?.secret && !v.inbound,
     configured: !!v?.secret,
     live: !!v?.live,
     target: v?.target ?? null,

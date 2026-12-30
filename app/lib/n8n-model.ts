@@ -84,14 +84,21 @@ export function envelope(
   };
 }
 export type Status = {
+  signed?: boolean;
   configured: boolean;
   live: boolean;
   target: string | null;
   checks: { at: string; result: string }[];
   options: { id: string; name: string }[];
 };
-export function template(org: string, r: Route) {
+export function template(
+  org: string,
+  r: Route,
+  signed = false,
+  credential?: { id: string; name: string },
+) {
   const hook = "Relay webhook",
+    verify = "Validate signed event",
     unique = "Skip repeated events",
     output = names[r];
   const link = (node: string) => ({
@@ -121,6 +128,9 @@ export function template(org: string, r: Route) {
     nodes: [
       {
         id: crypto.randomUUID(),
+        ...(signed && credential
+          ? { credentials: { jwtAuth: credential } }
+          : {}),
         webhookId: crypto.randomUUID(),
         name: hook,
         type: "n8n-nodes-base.webhook",
@@ -129,17 +139,34 @@ export function template(org: string, r: Route) {
         parameters: {
           httpMethod: "POST",
           path: path(org, r),
-          authentication: "headerAuth",
+          authentication: signed ? "jwtAuth" : "headerAuth",
           responseMode: "lastNode",
           options: {},
         },
       },
+      ...(signed
+        ? [
+            {
+              id: crypto.randomUUID(),
+              name: verify,
+              type: "n8n-nodes-base.code",
+              typeVersion: 2,
+              position: [250, 0],
+              parameters: {
+                jsCode: `const p = $input.first().json.jwtPayload;
+if (!p || p.iss !== "relay" || p.aud !== ${JSON.stringify(path(org, r))} || p.route !== "${r}" || !p.id || p.id !== p.jti || !p.fields || !p.exp || p.exp*1000 <= Date.now()) throw Error("Invalid Relay claims");
+return [{json:{body:p}}];`,
+              },
+            },
+          ]
+        : []),
       {
         id: crypto.randomUUID(),
+        ...(signed ? { alwaysOutputData: true } : {}),
         name: unique,
         type: "n8n-nodes-base.removeDuplicates",
         typeVersion: 2,
-        position: [260, 0],
+        position: [signed ? 500 : 260, 0],
         parameters: {
           operation: "removeItemsSeenInPreviousExecutions",
           dedupeValue: "={{ $json.body.id }}",
@@ -151,17 +178,22 @@ export function template(org: string, r: Route) {
         name: output,
         type: "n8n-nodes-base.code",
         typeVersion: 2,
-        position: [520, 0],
+        position: [signed ? 750 : 520, 0],
         parameters: {
           jsCode: `const p = $input.first().json.body;
+${signed ? "if (!p) return [{json:{duplicate:true,execution:String($execution.id)}}];" : ""}
 if (p.route !== '${r}' || !p.id || !p.fields) throw Error('Invalid Relay event');
-if (p.test) return [{json:{test:true,accepted:true}}];
+if (p.test) return [{json:{test:true,accepted:true,id:p.id,execution:String($execution.id)}}];
 const f=p.fields;
 ${transform}
-return [{json:{record, id:p.id, event:p.event, action:'${purpose}', fields:p.fields}}];`,
+return [{json:{execution:String($execution.id),record, id:p.id, event:p.event, action:'${purpose}', fields:p.fields}}];`,
         },
       },
     ],
-    connections: { [hook]: link(unique), [unique]: link(output) },
+    connections: {
+      [hook]: link(signed ? verify : unique),
+      ...(signed ? { [verify]: link(unique) } : {}),
+      [unique]: link(output),
+    },
   };
 }

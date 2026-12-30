@@ -34,6 +34,7 @@ module.exports = async (db, uid, org, viewer, other) => {
     const local = await manage("local");
     a.equal(local.live, false);
     a.equal(calls.length, 0);
+    delete process.env.RELAY_N8N_SIGNING_KEY;
     Object.assign(process.env, {
       RELAY_N8N_ORG: org,
       RELAY_N8N_INBOUND: incoming,
@@ -106,6 +107,60 @@ module.exports = async (db, uid, org, viewer, other) => {
     a.equal(calls[1].id, calls[2].id);
     await manage("disconnect");
     await a.rejects(fire());
+    const { publicKey, privateKey } =
+      require("node:crypto").generateKeyPairSync("rsa", {
+        modulusLength: 2048,
+      });
+    process.env.RELAY_N8N_SIGNING_KEY = privateKey
+      .export({ type: "pkcs8", format: "der" })
+      .toString("base64");
+    const signed = await manage("provision");
+    a.ok(signed.signed && !signed.live && !signed.target);
+    a.ok(!JSON.stringify(signed).includes(process.env.RELAY_N8N_SIGNING_KEY));
+    await a.rejects(manage("target", { target: null }), /disabled/);
+    await manage("live");
+    await a.rejects(fire());
+    await manage("simulate");
+    const { jwtVerify } = await import("jose");
+    const seen = new Set();
+    global.fetch = async (url, init) => {
+      a.equal(init.body, "{}");
+      if (!init.headers.Authorization)
+        return new Response(null, { status: 401 });
+      const aud = url.split("/").pop();
+      const { payload } = await jwtVerify(
+        init.headers.Authorization.slice(7),
+        publicKey,
+        { issuer: "relay", audience: aud, algorithms: ["RS256"] },
+      );
+      a.equal(payload.id, init.headers["Idempotency-Key"]);
+      a.equal(payload.jti, payload.id);
+      a.equal(payload.exp - payload.iat, 60);
+      a.equal(payload.test, true);
+      a.equal(path(org, payload.route), aud);
+      const duplicate = seen.has(payload.id);
+      seen.add(payload.id);
+      return Response.json(
+        duplicate
+          ? { execution: "2", duplicate: true }
+          : { execution: "1", accepted: true, id: payload.id },
+      );
+    };
+    for (const route of routes) {
+      a.equal(
+        template(org, route, true).nodes[0].parameters.authentication,
+        "jwtAuth",
+      );
+      const result = (await manage("test", { route })).checks[0].result;
+      a.match(
+        result,
+        /Unsigned rejected .*signed retry.*accepted.*skipped duplicate/,
+      );
+    }
+    a.equal(seen.size, 3);
+    global.fetch = async () => new Response(null, { status: 200 });
+    a.match((await manage("test")).checks[0].result, /Failed.*Unsigned/);
+    await manage("disconnect");
     console.log(
       "n8n simulation, mapping, templates, isolation, secret redaction, inbound deduplication and mocked delivery retry passed",
     );

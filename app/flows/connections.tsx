@@ -90,10 +90,10 @@ export function MappingEditor({
     </>
   );
 }
-function download(org: string, r: Route) {
+function download(org: string, r: Route, signed = false) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
-    new Blob([JSON.stringify(template(org, r), null, 2)], {
+    new Blob([JSON.stringify(template(org, r, signed), null, 2)], {
       type: "application/json",
     }),
   );
@@ -163,7 +163,11 @@ export default function Connections({ b }: { b: Board }) {
                 {state.live ? "Live delivery enabled" : "Simulation"}
               </span>
               <span>
-                {state.configured ? "Credentials stored" : "No credentials"}
+                {state.signed
+                  ? "RS256 · outbound only"
+                  : state.configured
+                    ? "Credentials stored"
+                    : "No credentials"}
               </span>
             </div>
             <small>Workspace · {b.org}</small>
@@ -192,7 +196,9 @@ export default function Connections({ b }: { b: Board }) {
                   if (
                     state.live ||
                     confirm(
-                      "Enable inbound webhooks and send mapped fields from new workflow runs to " +
+                      (state.signed
+                        ? "Send mapped fields from new workflow runs to "
+                        : "Enable inbound webhooks and send mapped fields from new workflow runs to ") +
                         host +
                         "?",
                     )
@@ -222,7 +228,7 @@ export default function Connections({ b }: { b: Board }) {
             <label>
               Destination · active Webhook workflows without an n8n step
               <select
-                disabled={busy}
+                disabled={busy || state.signed}
                 value={state.target || ""}
                 onChange={(e) =>
                   run("target", { target: e.target.value || null })
@@ -247,7 +253,7 @@ export default function Connections({ b }: { b: Board }) {
           <h3>Import into n8n</h3>
           <div className="wf-templates">
             {routes.map((r) => (
-              <button key={r} onClick={() => download(b.org, r)}>
+              <button key={r} onClick={() => download(b.org, r, state.signed)}>
                 <small>INACTIVE · JSON</small>
                 <strong>{names[r]}</strong>
                 <span>
@@ -258,9 +264,12 @@ export default function Connections({ b }: { b: Board }) {
             ))}
           </div>
           <p>
-            Import as new workflows. Attach Header Auth named X-Relay-Key with
-            the outbound token to each webhook before publishing. The templates
-            prepare records locally in n8n without messaging customers.
+            Import as new workflows.{" "}
+            {state.signed
+              ? "Attach JWT Auth with the RS256 verification public key."
+              : "Attach Header Auth named X-Relay-Key with the outbound token to each webhook before publishing."}{" "}
+            The templates prepare records locally in n8n without messaging
+            customers.
           </p>
           <div className="wf-side" style={{ maxHeight: "none" }}>
             <h3>Connection tests</h3>
