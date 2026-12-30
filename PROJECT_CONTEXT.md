@@ -84,3 +84,7 @@ The open inbox polls every three seconds and the widget every four. WhatsApp, In
 ## Phase 6.1 — Inbox QA corrections
 
 Inbox and Studio use the last message instant and workspace time zone, with UTC fallback for legacy timestamps. Mobile conversations fill the visual viewport and scroll messages independently of the composer. Chrome verified matching times and Send visibility at 375×812 and 390×844. The authenticated local /qa/fixtures page fills the file input from PDF/TXT samples without downloads, offers source indexing and verifies sent attachment bytes. Production returns 404. Test file selection and chat lookup were checked without sending to existing visitors.
+
+## Permanent Git identity
+
+Set repository-local `user.name` to `sanskarcodespace` and `user.email` to `254735614+sanskarcodespace@users.noreply.github.com`. Before every commit, check for GIT_AUTHOR_*, GIT_COMMITTER_*, EMAIL and GIT_CONFIG_* overrides. Verify both `git var GIT_AUTHOR_IDENT` and `git var GIT_COMMITTER_IDENT` resolve to `sanskarcodespace <254735614+sanskarcodespace@users.noreply.github.com>`. Stop on any mismatch. Reinstall the local prepare-commit-msg identity check in new clones. Never rewrite history or force-push without explicit approval.
