@@ -1,8 +1,14 @@
 const { processCheck } = require("../.test-build/n8n");
-const { reachability } = require("../.test-build/n8n-health");
+const {
+  reachability,
+  loginDir,
+  temporaryProxy,
+} = require("../.test-build/n8n-health");
 const fs = require("node:fs/promises");
 const { setTimeout: delay } = require("node:timers/promises");
-const beat = ".relay/check-worker";
+const login = process.argv.includes("--login-worker");
+const dir = login ? loginDir : ".relay";
+const beat = dir + "/check-worker";
 async function atomic(path, value) {
   const tmp = path + "." + process.pid + ".tmp";
   await fs.writeFile(tmp, JSON.stringify(value), { mode: 0o600 });
@@ -10,13 +16,15 @@ async function atomic(path, value) {
 }
 async function main() {
   if (
+    (login &&
+      (temporaryProxy() || process.env.NODE_TLS_REJECT_UNAUTHORIZED === "0")) ||
     process.env.NODE_ENV === "production" ||
     !process.env.RELAY_N8N_SIGNING_KEY ||
     !process.env.RELAY_N8N_KEY ||
     !process.env.RELAY_N8N_ORG
   )
     throw Error();
-  await fs.mkdir(".relay", { recursive: true, mode: 0o700 });
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
   let status = "Checking HTTPS",
     active = 0;
   const pulse = () =>
@@ -54,10 +62,10 @@ async function main() {
       process.exit(0);
     const clean = Date.now() > sweep;
     if (clean) sweep = Date.now() + 60000;
-    for (const file of await fs.readdir(".relay")) {
+    for (const file of await fs.readdir(dir)) {
       if (!/^check-[a-f0-9-]{36}\.(request|running|result|tmp)$/.test(file))
         continue;
-      const path = ".relay/" + file;
+      const path = dir + "/" + file;
       if (
         clean &&
         Date.now() -

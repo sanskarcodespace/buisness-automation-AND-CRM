@@ -1,4 +1,12 @@
-import { failure, reachability, workerStatus, supervise } from "./n8n-health";
+import {
+  failure,
+  reachability,
+  workerStatus,
+  supervise,
+  routeStatus,
+  loginDir,
+  temporaryProxy,
+} from "./n8n-health";
 import {
   createPrivateKey,
   createHmac,
@@ -195,17 +203,19 @@ async function workerCheck(
   )
     return;
   const fs = await import("node:fs/promises");
-  let health = await workerStatus();
+  const dir =
+    (await workerStatus(loginDir)) !== "Offline" ? loginDir : ".relay";
+  let health = await workerStatus(dir);
   for (let i = 0; i < 10 && health === "Offline"; i++) {
     await new Promise((resolve) => setTimeout(resolve, 250));
-    health = await workerStatus();
+    health = await workerStatus(dir);
   }
   if (health === "Offline") return;
   if (!/^(HTTPS reachable|Checking HTTPS|Network timeout|Testing)/.test(health))
     throw new Problem("Local worker: " + health + ". No event sent.");
   const at = Date.now(),
     key = open(org, secret);
-  const base = ".relay/check-" + id;
+  const base = dir + "/check-" + id;
   const input = JSON.stringify({ id, org, route, at });
   await fs.writeFile(
     base + ".tmp",
@@ -220,7 +230,7 @@ async function workerCheck(
         .readFile(base + ".result", "utf8")
         .catch(() => null);
       if (!response) {
-        if (Date.now() - at > 8000 && (await workerStatus()) === "Offline")
+        if (Date.now() - at > 8000 && (await workerStatus(dir)) === "Offline")
           throw new Problem(
             "Worker stopped. Check n8n history before retrying.",
           );
@@ -229,7 +239,9 @@ async function workerCheck(
       const { result, mac } = JSON.parse(response);
       if (typeof result !== "string" || mac !== proof(id + result, key))
         throw new Problem("Invalid local test response.");
-      return "Local worker · " + result;
+      return (
+        (dir === loginDir ? "Mac login worker · " : "Local worker · ") + result
+      );
     }
     throw new Problem("Test worker timed out. Check n8n before retrying.");
   } finally {
@@ -395,7 +407,10 @@ export async function settings(
         if (!c.inbound) {
           const direct =
             process.env.NODE_ENV !== "development" ||
-            (await reachability()) === "HTTPS reachable";
+            (!(
+              temporaryProxy() && (await workerStatus(loginDir)) !== "Offline"
+            ) &&
+              (await reachability()) === "HTTPS reachable");
           const fallback = direct
             ? undefined
             : await workerCheck(org, c.secret, r, fixture.id);
@@ -419,10 +434,7 @@ export async function settings(
     !v.inbound &&
     process.env.RELAY_N8N_ORG === org
       ? {
-          health: {
-            direct: await reachability(),
-            worker: await workerStatus(),
-          },
+          health: await routeStatus(),
         }
       : {}),
     signed: !!v?.secret && !v.inbound,

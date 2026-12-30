@@ -180,8 +180,18 @@ export default function Connections({ b }: { b: Board }) {
             </div>
             {state.health && (
               <div role="status">
-                Next.js · {state.health.direct}　 Local worker ·{" "}
-                {state.health.worker}
+                <div>
+                  Next.js{state.health.temporary ? " (session proxy)" : ""} ·{" "}
+                  {state.health.direct}
+                </div>
+                <div>Local worker · {state.health.worker}</div>
+                <div>Mac login worker · {state.health.login}</div>
+                {state.health.temporary && state.health.login === "Offline" && (
+                  <small>
+                    Session connectivity can expire. Persistent delivery is
+                    unverified.
+                  </small>
+                )}
               </div>
             )}
             <small>Workspace · {b.org}</small>

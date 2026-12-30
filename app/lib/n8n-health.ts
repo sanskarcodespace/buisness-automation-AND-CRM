@@ -1,6 +1,13 @@
 import { host } from "./n8n-model";
 import { readFile } from "node:fs/promises";
 
+export function temporaryProxy() {
+  return (
+    process.env.CODEX_NETWORK_PROXY_ACTIVE === "1" &&
+    process.env.NODE_USE_ENV_PROXY === "1" &&
+    !!(process.env.HTTPS_PROXY || process.env.https_proxy)
+  );
+}
 export function failure(error: unknown) {
   const e = error as { name?: string; cause?: { code?: string } };
   const code = e?.cause?.code ?? "";
@@ -33,9 +40,9 @@ export function reachability() {
   return cache.status;
 }
 
-export async function workerStatus() {
+export async function workerStatus(dir = ".relay") {
   try {
-    const h = JSON.parse(await readFile(".relay/check-worker", "utf8"));
+    const h = JSON.parse(await readFile(dir + "/check-worker", "utf8"));
     if (
       Number.isFinite(h.at) &&
       Math.abs(Date.now() - h.at) < 6000 &&
@@ -45,6 +52,17 @@ export async function workerStatus() {
       return h.status as string;
   } catch {}
   return "Offline";
+}
+
+// Keep jobs for the independent login agent out of the session worker queue.
+export const loginDir = ".relay/login-worker";
+export async function routeStatus() {
+  const [direct, worker, login] = await Promise.all([
+    reachability(),
+    workerStatus(),
+    workerStatus(loginDir),
+  ]);
+  return { direct, worker, login, temporary: temporaryProxy() };
 }
 
 // One local supervisor per dev server, independent of React and browser lifetimes.

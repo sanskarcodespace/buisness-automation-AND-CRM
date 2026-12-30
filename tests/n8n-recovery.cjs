@@ -3,7 +3,11 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { setTimeout: delay } = require("node:timers/promises");
-const { supervise, workerStatus } = require("../.test-build/n8n-health");
+const {
+  supervise,
+  workerStatus,
+  loginDir,
+} = require("../.test-build/n8n-health");
 async function run() {
   const root = process.cwd(),
     dir = await fs.mkdtemp(path.join(os.tmpdir(), "relay-supervisor-"));
@@ -36,6 +40,20 @@ async function run() {
       assert.fail("No fresh verifier heartbeat");
     };
     const first = await waitAlive();
+    await fs.mkdir(loginDir, { recursive: true });
+    const heartbeat = path.join(loginDir, "check-worker");
+    assert.equal(await workerStatus(loginDir), "Offline");
+    await fs.writeFile(
+      heartbeat,
+      JSON.stringify({ at: Date.now(), status: "Test login worker" }),
+    );
+    assert.equal(await workerStatus(loginDir), "Test login worker");
+    assert.notEqual(await workerStatus(), "Test login worker");
+    await fs.writeFile(
+      heartbeat,
+      JSON.stringify({ at: Date.now() - 12000, status: "Test login worker" }),
+    );
+    assert.equal(await workerStatus(loginDir), "Offline");
     state.child.kill();
     const second = await waitAlive(first);
     assert.notEqual(first, second);
