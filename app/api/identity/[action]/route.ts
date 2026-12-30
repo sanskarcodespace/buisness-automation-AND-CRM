@@ -167,6 +167,27 @@ export async function POST(
         next: (await current(q, s.value))?.done ? "/dashboard" : "/onboarding",
       });
     }
+    // A local CLI can request delivery into a private, single-use inbox.
+    // The verification token never goes into an HTTP response.
+    if (
+      process.env.NODE_ENV === "development" &&
+      !process.env.DATABASE_URL &&
+      origin() === "http://127.0.0.1:3030" &&
+      action === "signup" &&
+      /^qa-[a-f0-9]{16}@relay\.test$/.test(address)
+    ) {
+      const { open } = await import("node:fs/promises");
+      const inbox = await open(`.relay/${address}/token`, "wx", 0o600)
+        .catch(() => null);
+      if (!inbox) throw new Problem("Local QA inbox unavailable.", 403);
+      try {
+        const key = await signup(db, address, password.parse(body.password));
+        if (key) await inbox.writeFile(key);
+      } finally {
+        await inbox.close();
+      }
+      return reply({ message: "Check the local QA inbox." });
+    }
     if (!process.env.RESEND_API_KEY || !process.env.MAIL_FROM)
       throw new Problem(
         "Email delivery is not configured. No link was sent.",

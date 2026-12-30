@@ -110,6 +110,11 @@ function get(path, body, origin = "https://relay.example") {
   const call = (name, data) => get("/api/identity/" + name, data);
   const v = await signup(db, email, password);
   a.equal((await call("signup", { email, password })).status, 503);
+  a.equal(
+    (await call("signup", { email: "qa-0123456789abcdef@relay.test", password })).status,
+    503,
+    "Production must never use local verification",
+  );
   const verified = await call("verify", { token: v });
   a.equal(verified.status, 200, verified.text);
   const accept = (r) => {

@@ -64,3 +64,7 @@ Dashboard Studio uses the authenticated identity handler and migration 202612300
 Local mode selects exact passages from attached ready sources using a GIN index. The provider interface receives personality and instructions, but local retrieval does not generate or translate text. English, Hindi and Hinglish defaults preserve edited messages. Source removal immediately withdraws live evidence. Text PDFs up to 2 MB, UTF-8 text up to 100,000 characters and static public HTTPS pages are supported. No OCR, paid providers or external messaging.
 
 Build, type checks, lint, migration, backend and production handler tests passed. DNS blocked live external page retrieval. HTTPS policy, redirect checks and HTML extraction tested with fixtures. Independent browser QA pending.
+
+## Phase 5.1 — Local QA access
+
+With the embedded development server running at http://127.0.0.1:3030, npm run qa:account provisions a fresh isolated Relay QA workspace. The CLI creates a private, single-use inbox under ignored .relay, verifies via the normal token flow, completes onboarding, tests password login and dashboard access, then logs out. Credentials are randomly generated and never committed. Existing QA accounts persist in the local database. Production and external databases cannot use the inbox.

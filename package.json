@@ -2,6 +2,7 @@
   "name": "relay",
   "private": true,
   "scripts": {
+    "qa:account": "node scripts/qa-account.mjs",
     "dev": "next dev --webpack -H 127.0.0.1 -p 3030",
     "build": "next build --webpack",
     "lint": "eslint app",
