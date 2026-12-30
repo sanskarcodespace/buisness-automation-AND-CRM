@@ -66,6 +66,8 @@ model PasswordReset {
 }
 
 model Organisation {
+  bots Chatbot[]
+  sources KnowledgeSource[]
   crmContact           Contact[]
   crmPipelineStage     PipelineStage[]
   crmCrmConfig         CrmConfig[]
@@ -437,4 +439,56 @@ model LeadScore {
   breakdown Json
 
   @@index([org, contact, created])
+}
+
+model Chatbot {
+  id String @id
+  org String
+  draft Json
+  published Json?
+  version Int @default(1)
+  modified DateTime @default(now())
+  workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade)
+  conversations BotThread[]
+  @@unique([org,id])
+  @@index([org,modified])
+}
+model KnowledgeSource {
+  id String @id
+  org String
+  title String
+  kind String
+  url String
+  body String
+  state String
+  error String
+  modified DateTime @default(now())
+  workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade)
+  passages Passage[]
+  @@unique([org,id])
+  @@index([org,modified])
+}
+model Passage {
+  org String
+  source String
+  part Int
+  body String
+  terms String[]
+  document KnowledgeSource @relation(fields:[org,source],references:[org,id],onDelete:Cascade)
+  @@id([org,source,part])
+  @@index([terms],type: Gin)
+}
+model BotThread {
+  id String @id
+  org String
+  bot String
+  secret String
+  @@unique([bot,secret])
+  messages Json
+  node String
+  state String
+  contact String?
+  modified DateTime @default(now())
+  assistant Chatbot @relation(fields:[org,bot],references:[org,id],onDelete:Cascade)
+  @@index([org,bot,modified])
 }

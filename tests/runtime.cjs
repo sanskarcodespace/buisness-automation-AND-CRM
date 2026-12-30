@@ -190,6 +190,32 @@ function get(path, body, origin = "https://relay.example") {
     403,
   );
   a.ok((await get("/dashboard")).text.includes(task.title));
+  const { fresh } = require("../.test-build/bot-model");
+  const studio = async (change) => {
+    const r = await call("studio", { org, change });
+    a.equal(r.status, 200, r.text);
+    return JSON.parse(r.text);
+  };
+  const doc = await studio({
+    kind: "source",
+    type: "TXT",
+    title: "Guide",
+    body: "The showroom opens at noon.",
+    url: "",
+  });
+  const { id: bot } = await studio({
+    kind: "publish",
+    config: { ...fresh, sources: [doc.id] },
+  });
+  a.equal((await get("/widget/" + bot)).status, 200);
+  const result = await get("/api/widget", { bot, input: { text: "showroom" } });
+  a.equal(result.status, 200, result.text);
+  a.equal(
+    JSON.parse(result.text).messages.at(-1).body,
+    "The showroom opens at noon.",
+  );
+  a.ok(!result.text.includes("instructions"));
+  console.log("PASS production studio, public widget and cited response");
   const { blank } = require("../.test-build/crm-model");
   const crm = (change) => call("crm", { org, change });
   const contact = await crm({

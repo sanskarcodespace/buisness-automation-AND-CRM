@@ -1,0 +1,148 @@
+.rb-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: white;
+  color: #19352e;
+  color-scheme: light;
+  font:
+    14px/1.48 system-ui,
+    sans-serif;
+  border: 1px solid #dfe8e5;
+  box-shadow: 0 6px 25px #18362d0b;
+  text-align: left;
+  padding: 0;
+  margin: 0;
+}
+.rb-chat header {
+  background: var(--rb);
+  color: var(--ink);
+  position: static;
+  display: flex;
+  align-items: center;
+  padding: 12px 14px;
+  gap: 9px;
+  min-height: 62px;
+  height: auto;
+  border: 0;
+}
+.rb-chat strong {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: inherit;
+}
+.rb-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: center/cover;
+}
+.rb-chat button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  color: inherit;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  min-height: 36px;
+  min-width: 32px;
+}
+.rb-chat button:disabled {
+  opacity: 0.6;
+}
+.rb-chat input {
+  font: inherit;
+  color: #18362e;
+  background: white;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #dfebe7;
+  border-radius: 10px;
+}
+.rb-log {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  background: #f8faf9;
+}
+.rb-line {
+  background: white;
+  padding: 10px 13px;
+  border-radius: 3px 14px 14px 14px;
+  margin: 0 auto 10px 0;
+  max-width: 92%;
+  width: fit-content;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid #e1ebe8;
+}
+.rb-line.Visitor {
+  margin-left: auto;
+  margin-right: 0;
+  border-radius: 14px 3px 14px 14px;
+  background: var(--rb, #e1f3ec);
+  color: var(--ink, #15392c);
+}
+.rb-line small {
+  display: block;
+  font-size: 12px;
+  color: #536862;
+  margin-top: 4px;
+}
+.rb-line a {
+  text-decoration: underline;
+}
+.rb-options,
+.rb-lead,
+.rb-compose {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.rb-chat .rb-options button,
+.rb-lead button {
+  border: 1px solid #c8dad3;
+  padding: 6px 11px;
+  border-radius: 16px;
+  background: white;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.rb-options button:hover {
+  border-color: var(--rb);
+}
+.rb-lead input {
+  width: 100%;
+}
+.rb-compose {
+  padding: 10px;
+  flex-wrap: nowrap;
+  border-top: 1px solid #e0e9e5;
+}
+.rb-compose input {
+  flex: 1;
+  border-color: transparent;
+}
+.rb-compose button {
+  width: 40px;
+  border-radius: 12px;
+  background: var(--rb);
+  color: var(--ink);
+}
+.rb-chat [role="alert"] {
+  color: #a13226;
+  padding: 6px 14px;
+}
+@media (max-width: 600px) {
+  .rb-chat input {
+    font-size: 16px;
+  }
+}

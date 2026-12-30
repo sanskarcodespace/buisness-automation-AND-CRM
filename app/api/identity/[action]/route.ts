@@ -1,3 +1,4 @@
+import { studio } from "../../../lib/studio";
 import { crm } from "../../../lib/crm";
 import { mutate } from "../../../lib/board";
 import { NextRequest, NextResponse } from "next/server";
@@ -19,7 +20,7 @@ import { save } from "../../../lib/workspace";
 import { cookieName, origin, sessionCookie } from "../../../lib/server";
 const reply = (obj: object, status = 200) =>
   NextResponse.json(obj, { status, headers: { "Cache-Control": "no-store" } });
-async function read(req: NextRequest) {
+async function read(req: NextRequest, max: number) {
   const reader = req.body?.getReader();
   if (!reader) throw new Problem("Missing data.");
   const chunks: Uint8Array[] = [];
@@ -28,7 +29,7 @@ async function read(req: NextRequest) {
     const { done, value } = await reader.read();
     if (done) break;
     bytes += value.byteLength;
-    if (bytes > 350000) {
+    if (bytes > max) {
       await reader.cancel();
       throw new Problem("Image or form is too large.", 413);
     }
@@ -75,7 +76,7 @@ export async function POST(
     )
       throw new Problem("Request rejected.", 403);
     const { action } = await params,
-      body = await read(req),
+      body = await read(req, action==="studio"?3000000:350000),
       value = req.cookies.get(cookieName)?.value || "";
     if (action === "logout") {
       await sessionCookie(null);
@@ -84,7 +85,7 @@ export async function POST(
     }
     const db = await database(),
       q = db.query;
-    if (["save", "finish", "logout-all", "board", "crm"].includes(action)) {
+    if (["save", "finish", "logout-all", "board", "crm", "studio"].includes(action)) {
       const u = await current(q, value);
       if (!u) throw new Problem("Sign in again to continue.", 401);
       if (action === "logout-all") {
@@ -93,6 +94,10 @@ export async function POST(
         return reply({ next: "/login" });
       }
       await limit(q, "save:" + u.uid, 300);
+      if (action === "studio") {
+        if (!u.done) throw new Problem("Complete onboarding first.", 403);
+        return reply(await studio(db,u.uid,body.org,body.change));
+      }
       if (action === "crm") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);
         return reply(await crm(db, u.uid, body.org, body.change));
@@ -179,7 +184,7 @@ export async function POST(
         : "Check your inbox for a verification link. If already registered, sign in or request a new link.",
     });
   } catch (e) {
-    if (e instanceof z.ZodError && (await params).action === "crm") {
+    if (e instanceof z.ZodError && ["crm","studio"].includes((await params).action)) {
       const issue = e.issues[0];
       return reply(
         { error: issue.path.join(" ") + " · " + issue.message },

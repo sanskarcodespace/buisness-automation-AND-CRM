@@ -8,7 +8,7 @@
     "check": "tsc --noEmit",
     "browser": "node tests/browser.mjs",
     "verify": "node tests/verify.mjs",
-    "test:backend": "tsc app/lib/auth.ts app/lib/workspace.ts app/lib/board.ts --outDir .test-build --module node16 --target es2022 --strict --skipLibCheck --esModuleInterop && node tests/backend.cjs && node tests/upgrade.cjs",
+    "test:backend": "tsc app/lib/studio.ts app/lib/auth.ts app/lib/workspace.ts app/lib/board.ts --outDir .test-build --module node16 --target es2022 --strict --skipLibCheck --esModuleInterop && node tests/backend.cjs && node --test tests/source.cjs && node tests/upgrade.cjs",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "test:runtime": "node tests/runtime.cjs",
@@ -30,6 +30,8 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "framer-motion": "12.43.0",
+    "html-to-text": "^10.0.1",
+    "ipaddr.js": "^2.5.0",
     "lucide-react": "1.60.0",
     "next": "16.5.3",
     "playwright": "1.64.1",
@@ -40,6 +42,10 @@
     "sharp": "0.35.6",
     "tailwindcss": "4.3.3",
     "typescript": "5.9.3",
+    "unpdf": "^3.1.1",
     "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/html-to-text": "^9.0.4"
   }
 }

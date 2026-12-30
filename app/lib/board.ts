@@ -93,7 +93,7 @@ export async function board(q: Query, uid: string, requested?: string) {
     knowledge: boolean;
     automation: boolean;
   }>(
-    sql`SELECT EXISTS(SELECT 1 FROM "Invitation" WHERE org=${org}) invited, count(*) FILTER(WHERE kind='create')>0 AS first,count(*) FILTER(WHERE kind='channel_connected')>0 AS connected,count(*) FILTER(WHERE kind='knowledge_added')>0 AS knowledge,count(*) FILTER(WHERE kind='automation_created')>0 AS automation FROM "Activity" WHERE org=${org}`,
+    sql`SELECT EXISTS(SELECT 1 FROM "Invitation" WHERE org=${org}) invited, count(*) FILTER(WHERE kind='create')>0 AS first,count(*) FILTER(WHERE kind='channel_connected')>0 AS connected,(EXISTS(SELECT 1 FROM "KnowledgeSource" WHERE org=${org} AND state='Ready') OR count(*) FILTER(WHERE kind='knowledge_added')>0) AS knowledge,count(*) FILTER(WHERE kind='automation_created')>0 AS automation FROM "Activity" WHERE org=${org}`,
   );
   const records = await q<{ data: Conversation }>(
     sql`SELECT data FROM "Activity" WHERE org=${org} AND kind='conversation' ORDER BY created DESC`,

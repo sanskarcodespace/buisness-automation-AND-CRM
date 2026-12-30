@@ -1,0 +1,208 @@
+import { randomUUID, randomBytes, createHash } from "node:crypto";
+import { z } from "zod";
+import { sql, type Database, type Query } from "./db";
+import { limit, Problem } from "./auth";
+import { blank } from "./crm-model";
+import { copy, type Config, type Line, type ChatResult } from "./bot-model";
+import { find, type Evidence } from "./knowledge";
+
+// Providers select evidence, never return unverified prose.
+export interface AnswerProvider {
+  select(context: {
+    question: string;
+    instructions: string;
+    personality: string;
+    language: string;
+    evidence: Evidence[];
+  }): Promise<number>;
+}
+export const local: AnswerProvider = {
+  async select({ evidence }) {
+    return evidence.length ? 0 : -1;
+  },
+};
+export const action = z
+  .object({
+    choice: z.string().max(50).optional(),
+    text: z.string().trim().min(1).max(500).optional(),
+    lead: z
+      .object({
+        name: z.string().trim().min(1).max(100),
+        email: z.email().max(254),
+      })
+      .optional(),
+    poll: z.boolean().optional(),
+  })
+  .refine((v) => Object.values(v).filter(Boolean).length <= 1);
+export async function respond(
+  q: Query,
+  org: string,
+  c: Config,
+  node: string,
+  state: string,
+  input: z.infer<typeof action>,
+  provider: AnswerProvider = local,
+) {
+  const { language, name, logo, color, shape, side, greeting } = c;
+  const messages: Line[] = [],
+    labels = copy[language];
+  let capture = false;
+  const say = (body: string) => messages.push({ role: "Bot", body });
+  const ask = (body: string) => messages.push({ role: "Visitor", body });
+  if (input.lead) {
+    ask(input.lead.name + " · " + input.lead.email);
+    say(labels[5]);
+  } else if (input.text || input.choice) {
+    const branch = c.flow.find(
+      (v) => v.id === input.choice && v.parent === node,
+    );
+    const op = branch?.action ?? input.choice;
+    if (op === "root") {
+      node = "";
+      say(greeting);
+    } else if (op === "Capture") {
+      capture = true;
+    } else if (op === "Handoff") {
+      if (state === "Bot") {
+        ask(branch?.label || labels[2]);
+        state = "Waiting";
+        say(labels[4]);
+      }
+    } else if (input.text || branch) {
+      const question = input.text || branch!.label;
+      ask(question);
+      if (state === "Bot") {
+        if (branch?.action === "Message") {
+          node = branch.id;
+          say(branch.body);
+        } else {
+          const query = branch?.body || question;
+          const evidence = await find(q, org, query, c.sources);
+          const hit =
+            evidence[
+              await provider.select({
+                question: query,
+                evidence,
+                language,
+                personality: c.personality,
+                instructions: c.instructions,
+              })
+            ];
+          if (hit)
+            messages.push({
+              role: "Bot",
+              body: hit.body,
+              cite:
+                hit.title +
+                (hit.kind === "FAQ" ? "" : " · Part " + (hit.part + 1)),
+              url: hit.url,
+            });
+          else say(c.fallback);
+        }
+      }
+    } else
+      throw new Problem("This option has changed. Restart the conversation.");
+  }
+  const options =
+    state === "Bot"
+      ? c.flow
+          .filter((n) => n.parent === node)
+          .map(({ id, label }) => ({ id, label }))
+      : [];
+  if (node && state === "Bot") options.push({ id: "root", label: labels[6] });
+  return {
+    skin: { language, name, logo, color, shape, side, greeting },
+    options,
+    messages,
+    node,
+    state,
+    capture,
+  } satisfies ChatResult;
+}
+type RecordRow = {
+  id: string;
+  node: string;
+  state: string;
+  messages: Line[];
+  contact: string | null;
+};
+export async function live(db: Database, raw: unknown) {
+  const { bot, token, input } = z
+    .object({
+      bot: z.uuid(),
+      token: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+      input: action,
+    })
+    .parse(raw);
+  const [exists] = await db.query(
+    sql`SELECT id FROM "Chatbot" WHERE id=${bot} AND published IS NOT NULL`,
+  );
+  if (!exists) throw new Problem("Assistant offline.", 404);
+  await limit(db.query, "widget:" + bot, 6000);
+  const key = token || randomBytes(32).toString("hex"),
+    hash = createHash("sha256").update(key).digest("hex");
+  return db.transaction(async (q) => {
+    const [row] = await q<{ org: string; published: Config }>(
+      sql`SELECT org,published FROM "Chatbot" WHERE id=${bot} AND published IS NOT NULL FOR SHARE`,
+    );
+    if (!row) throw new Problem("Assistant offline.", 404);
+    const { org, published: c } = row;
+    const [thread] = token
+      ? await q<RecordRow>(
+          sql`SELECT id,node,state,messages,contact FROM "BotThread" WHERE org=${org} AND bot=${bot} AND secret=${hash} FOR UPDATE`,
+        )
+      : [];
+    if (token && !thread) throw new Problem("Session expired.", 410);
+    const out = await respond(
+      q,
+      org,
+      c,
+      thread?.node || "",
+      thread?.state || "Bot",
+      input,
+    );
+    const messages = [...(thread?.messages || []), ...out.messages];
+    if (!out.messages.length) return { ...out, messages, token };
+    if (messages.length > 120)
+      throw new Problem("Conversation full. Start a new chat.");
+    let contact = thread?.contact || null;
+    if (input.lead && !contact) {
+      await q(sql`SELECT org FROM "CrmConfig" WHERE org=${org} FOR UPDATE`);
+      const email = input.lead.email.toLowerCase();
+      const [prior] = await q<{ id: string }>(
+        sql`SELECT id FROM "Contact" WHERE org=${org} AND merged IS NULL AND email=${email} LIMIT 1`,
+      );
+      // Never link an anonymous visitor to an existing contact based on an unverified email.
+      if (!prior) {
+        contact = randomUUID();
+        const data = {
+          ...blank,
+          ...input.lead,
+          email,
+          source: "Website chatbot",
+        };
+        await q(
+          sql`INSERT INTO "LeadSource"(org,name) VALUES(${org},'Website chatbot') ON CONFLICT DO NOTHING RETURNING name`,
+        );
+        await q(
+          sql`INSERT INTO "Contact"(org,id,data,photo,email,phone) VALUES(${org},${contact},${JSON.stringify(data)}::jsonb,'',${email},'') RETURNING id`,
+        );
+        await q(
+          sql`INSERT INTO "Lead"(org,contact,stage,status,factors,score) VALUES(${org},${contact},'new','Open','[0,0,0,0,0,0]'::jsonb,0) RETURNING contact`,
+        );
+      }
+    }
+    if (thread)
+      await q(
+        sql`UPDATE "BotThread" SET messages=${JSON.stringify(messages)}::jsonb,contact=${contact},node=${out.node},state=${out.state},modified=now() WHERE org=${org} AND bot=${bot} AND id=${thread.id} RETURNING id`,
+      );
+    else
+      await q(
+        sql`INSERT INTO "BotThread"(id,secret,org,bot,messages,node,state,contact) VALUES(${randomUUID()},${hash},${org},${bot},${JSON.stringify(messages)}::jsonb,${out.node},${out.state},${contact}) RETURNING id`,
+      );
+    return { ...out, messages, token: key };
+  });
+}

@@ -60,6 +60,7 @@ import { CalendarView, TaskForm, Tasks, fresh } from "./desk/tasks";
 import { Preferences, Palette, AstraPanel, Drawer } from "./desk/tools";
 import "./desk/dashboard.css";
 import { PipelineSummary, SalesSummary } from "./desk/sales-summary";
+const Studio = dynamic(() => import("./studio"), {ssr:false, loading:()=> <div className="dp dskeleton">Loading studio…</div>});
 const Crm = dynamic(() => import("./crm"), {
   ssr: false,
   loading: () => <div className="dp dskeleton">Loading CRM…</div>,
@@ -717,6 +718,8 @@ export function Shell({ data, email }: { data: Board; email: string }) {
             <CalendarView {...actions} />
           ) : page === "Unified Inbox" ? (
             widgets.Inbox
+          ) : !demo && (page === "Chatbot Builder" || page === "Knowledge Base") ? (
+            <Studio key={b.org+page} b={b} send={send} knowledge={page==="Knowledge Base"} />
           ) : !demo && (page === "Contacts" || page === "CRM Pipeline") ? (
             <Crm
               key={page + customer}

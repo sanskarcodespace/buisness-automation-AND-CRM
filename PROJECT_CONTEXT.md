@@ -56,3 +56,11 @@ Tests cover CRM, role and tenant boundaries, upgrade/reopen, analytics and authe
 Contacts uses fixed column sizes with a keyboard-focusable horizontal scroll region, narrower desktop spacing and larger mobile targets. Successful CSV commits refresh the current list and dashboard independently of dialog dismissal. A refresh requested during a board write runs after that write.
 
 Use the development branch of sanskarcodespace/buisness-automation-AND-CRM for completed phases. Never force-push, merge into main, deploy or generate ZIP handovers. Start localhost on 3030 where supported. Independent QA handles browser verification.
+
+## Phase 5 — Chatbot Builder and Knowledge Base
+
+Dashboard Studio uses the authenticated identity handler and migration 202612300003_studio. Managers and above manage sources and assistant drafts. Agents can handle conversations. Draft previews never create CRM contacts. Published widgets use public/relay.js, an isolated /widget/[bot] iframe and /api/widget with per-thread bearer tokens. Handoff replies appear through polling. A confirmed name and email creates an unassigned CRM lead unless the email already exists.
+
+Local mode selects exact passages from attached ready sources using a GIN index. The provider interface receives personality and instructions, but local retrieval does not generate or translate text. English, Hindi and Hinglish defaults preserve edited messages. Source removal immediately withdraws live evidence. Text PDFs up to 2 MB, UTF-8 text up to 100,000 characters and static public HTTPS pages are supported. No OCR, paid providers or external messaging.
+
+Build, type checks, lint, migration, backend and production handler tests passed. DNS blocked live external page retrieval. HTTPS policy, redirect checks and HTML extraction tested with fixtures. Independent browser QA pending.

@@ -1,0 +1,230 @@
+.studio,
+.st-card,
+.st-stack,
+.st-preview,
+.st-item {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.studio {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.studio h2 {
+  font-size: 17px;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+  margin: 0;
+  color: var(--fg);
+}
+.studio p,
+.studio small {
+  margin: 0;
+  color: var(--sub);
+  font-size: 13px;
+}
+.studio p[role="alert"] {
+  color: #ce513e;
+}
+.st-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+}
+.st-row > input,
+.st-row > select,
+.st-item strong,
+.st-preview .st-row strong {
+  flex: 1 1 130px;
+}
+.studio :is(.st-row, .st-card, .st-tree) > button,
+.studio .st-stack button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  background: var(--paper);
+  color: var(--fg);
+  padding: 7px 11px;
+  min-height: 36px;
+  font-size: 13px;
+  transition: background 0.15s;
+}
+.studio button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.studio
+  :is(.st-row, .st-card, .st-tree, .st-stack)
+  > button:is([aria-pressed="true"], :hover) {
+  background: var(--wash);
+  color: var(--accent);
+}
+.studio :is(.st-row, .st-card, .st-stack) > button.st-main {
+  background: #08785c;
+  color: white;
+  border-color: transparent;
+}
+.studio :is(.st-row, .st-card, .st-stack) > button.st-main:hover {
+  background: #065940;
+  color: white;
+}
+.st-top,
+.st-card,
+.st-preview {
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: var(--pad);
+  background: var(--paper);
+}
+.st-top {
+  padding: 11px;
+}
+.st-top select {
+  max-width: 300px;
+}
+.st-tabs {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 10px;
+}
+.st-tabs > button:not([aria-pressed="true"]) {
+  background: none;
+  border-color: transparent;
+}
+.st-pill {
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--wash);
+  padding: 4px 9px;
+  border-radius: 16px;
+}
+.st-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.st-card label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  min-width: 0;
+}
+.st-card .st-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+}
+.studio
+  :is(.st-card, .st-top)
+  :is(input:not([type="checkbox"]), textarea, select) {
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 400;
+  min-width: 0;
+  max-width: 100%;
+  padding: 9px 11px;
+  color: var(--fg);
+  background: var(--canvas);
+  resize: vertical;
+}
+.st-card input[type="color"] {
+  height: 44px;
+  width: 100%;
+}
+.st-preview {
+  position: sticky;
+  top: 82px;
+  background: radial-gradient(var(--edge) 1px, transparent 1px) 0 0/14px 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.st-preview .st-row {
+  width: 100%;
+}
+.st-preview small {
+  background: var(--paper);
+  padding: 3px;
+}
+.st-map {
+  overflow: auto;
+  padding: 14px;
+  background: var(--canvas);
+  border-radius: 12px;
+  max-height: 430px;
+}
+.st-tree {
+  margin-left: 9px;
+  padding: 10px 0 0 17px;
+  border-left: 1px solid var(--edge);
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+  min-width: fit-content;
+}
+.st-tree button {
+  position: relative;
+  max-width: 260px;
+  text-align: left;
+}
+.st-tree button:before {
+  content: "";
+  position: absolute;
+  width: 17px;
+  top: 50%;
+  right: 100%;
+  border-top: 1px solid var(--edge);
+}
+.st-item {
+  border-top: 1px solid var(--edge);
+  padding-top: 14px;
+  gap: 8px;
+}
+.st-body,
+.st-history {
+  white-space: pre-wrap;
+  max-height: 440px;
+  overflow: auto;
+}
+.st-history {
+  color: #19352e;
+}
+.st-card .st-thread {
+  display: grid;
+  justify-content: start;
+  text-align: left;
+}
+@media (max-width: 1050px) {
+  .st-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .st-preview {
+    position: static;
+  }
+}
+@media (max-width: 640px) {
+  .studio :is(.st-row, .st-card, .st-tree, .st-stack) > button {
+    min-height: 42px;
+  }
+  .studio .st-card :is(textarea, input, select) {
+    font-size: 16px;
+  }
+  .st-card,
+  .st-preview {
+    padding: 12px;
+  }
+  .st-tabs {
+    gap: 3px;
+  }
+}
