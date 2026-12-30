@@ -170,6 +170,11 @@ function get(path, body, origin = "https://relay.example") {
   a.equal((await get("/dashboard?workspace=unauthorized")).status, 404);
   const { sql } = require("../.test-build/db");
   const [{ uid, org }] = await db.query(sql`SELECT uid,org FROM "Membership"`);
+  const connector = await call("n8n", { org, change: {kind:"local",route:"support"} });
+  a.equal(connector.status,200);
+  a.equal(JSON.parse(connector.text).live,false);
+  a.match(JSON.parse(connector.text).checks[0].result,/Simulation/);
+  a.equal((await call("n8n",{org:require("node:crypto").randomUUID(),change:{kind:"read"}})).status,403);
   const delivered = await call("notifications", { org });
   a.equal(delivered.status, 200);
   a.ok(JSON.parse(delivered.text).notes.some(n => n.key === "welcome"));

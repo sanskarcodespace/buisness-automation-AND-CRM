@@ -102,3 +102,13 @@ POST /api/workflow accepts JSON with Authorization Bearer and Idempotency-Key. G
 Read timezone-naive CRM timestamps as UTC instants before formatting in the workspace zone. The dashboard polls membership-scoped notifications every four seconds while visible and on focus, discarding reads that overlap a board mutation. Demo mode stays separate.
 
 Development owners and admins can open /dashboard?qa=workflow-tests on 127.0.0.1:3030. The controls create labelled workflows, send real local webhook requests with temporary keys, repeat an idempotency key, schedule a notification or inject one transient failure before a real retry. Remove test deletes the selected workflow and its runs. Delivered notifications remain in the workspace.
+
+## Phase 8 — n8n Community Edition
+
+Integrations (/dashboard?qa=n8n in development) is restricted to owners and admins. Relay remains the execution engine. Add an n8n action to a workflow, select a template and map only required fields. Unavailable fields are null. Simulation is the default. Only runs created after live activation can deliver. History supports retry with the same run and step ID. Avoid downstream side effects before deduplication.
+
+Use a stable random 32-byte base64 RELAY_N8N_KEY. For each workspace, set RELAY_N8N_ORG to its displayed UUID plus distinct random lowercase 64-hex RELAY_N8N_OUTBOUND and RELAY_N8N_INBOUND values on the server. Provision from Integrations, then remove the three provisioning variables. Retain the master key. Provisioning resets live mode. AES-256-GCM binds outbound secrets to the workspace. Only a digest of the inbound token persists.
+
+Import the three generated JSON files as new n8n workflows at https://workflow.ace10x.com. Configure Header Auth X-Relay-Key with the outbound value, then publish. Fixed POST paths are /webhook/relay-{workspace UUID}-{lead|follow-up|support}. Synthetic tests use example.invalid. Templates deduplicate and prepare records without sending customer messages. No n8n API key or edits to existing workflows.
+
+For inbound events select an active Webhook workflow without an n8n step. Use POST /api/workflow?provider=n8n with Authorization Bearer (inbound token), stable Idempotency-Key and a flat JSON body containing supported fields only. Append &test=1 for validation only. The n8n server needs an HTTPS route to Relay. Localhost alone is insufficient. No public endpoint was deployed.

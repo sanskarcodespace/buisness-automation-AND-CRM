@@ -27,6 +27,7 @@ export async function POST(req: Request) {
         req.headers.get("idempotency-key") || "",
         data,
         new URL(req.url).searchParams.get("test") === "1",
+        new URL(req.url).searchParams.get("provider") === "n8n",
       ),
     );
   } catch (e) {

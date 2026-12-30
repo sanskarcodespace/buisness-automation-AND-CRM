@@ -66,6 +66,7 @@ model PasswordReset {
 }
 
 model Organisation {
+  n8n N8nConnection?
   workflows Workflow[]
   snippets SavedReply[]
   bots Chatbot[]
@@ -561,4 +562,15 @@ model FlowRun {
  @@unique([flow,event])
  @@index([state,due])
  @@index([org,created])
+}
+
+model N8nConnection {
+  org String @id
+  workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade,onUpdate:NoAction)
+  secret String?
+  inbound String? @unique
+  target String?
+  live Boolean @default(false)
+  enabled DateTime? @db.Timestamptz(6)
+  checks Json @default("[]")
 }

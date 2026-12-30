@@ -1,3 +1,4 @@
+import { settings } from "../../../lib/n8n";
 import { workflows } from "../../../lib/flows";
 import { mail } from "../../../lib/mail";
 import { studio } from "../../../lib/studio";
@@ -98,6 +99,7 @@ export async function POST(
         "board",
         "notifications",
         "crm",
+        "n8n",
         "flows",
         "studio",
         "inbox",
@@ -114,6 +116,11 @@ export async function POST(
         if (!u.done) throw new Problem("Complete onboarding first.", 403);
         await limit(q, "notifications:" + u.uid, 1800);
         return reply({ notes: await notifications(q, u.uid, body.org) });
+      }
+      if (action === "n8n") {
+        if (!u.done) throw new Problem("Complete onboarding first.", 403);
+        await limit(q, "n8n-settings:" + u.uid, 120);
+        return reply(await settings(q, u.uid, body.org, body.change));
       }
       if (action === "flows") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);

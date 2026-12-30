@@ -1,3 +1,5 @@
+import { deliver } from "./n8n";
+import { envelope } from "./n8n-model";
 import { randomUUID as uuid, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { sql, type Database, type Query } from "./db";
@@ -30,6 +32,8 @@ const input = z
   .strict();
 type Payload = z.infer<typeof input> & { contact?: string };
 type Job = {
+  created: Date;
+  event: string;
   id: string;
   org: string;
   actor: string;
@@ -214,10 +218,28 @@ export async function receive(
   eventId: string,
   body: unknown,
   test = false,
+  n8n = false,
 ) {
   if (!/^[a-f0-9]{64}$/.test(key) || !/^[\w.-]{1,100}$/.test(eventId))
     throw new Problem("Check bearer token and Idempotency-Key.", 401);
   const d = digest(key);
+  if (n8n) {
+    const [link] = await q<{ org: string; target: string }>(
+      sql`SELECT org,target FROM "N8nConnection" WHERE inbound=${d} AND live AND target IS NOT NULL`,
+    );
+    if (!link) throw new Problem("Connection unavailable.", 403);
+    await limit(q, "n8n:" + link.org, 120);
+    const p = input.parse(body);
+    const [row] = await q<{ graph: Graph }>(
+      sql`SELECT graph FROM "Workflow" WHERE id=${link.target} AND org=${link.org} AND kind='Webhook' AND state='Active' AND NOT graph->'nodes' @> '[{"type":"n8n"}]'`,
+    );
+    if (!row) throw new Problem("Inbound workflow unavailable.", 409);
+    if (test) return { valid: true };
+    const inserted =
+      await q(sql`INSERT INTO "FlowRun"(org,flow,event,graph,actor,payload)
+    SELECT w.org,w.id,${"n8n:" + eventId},w.graph,w.actor,${json(p)}::jsonb FROM "Workflow" w JOIN "N8nConnection" c ON c.org=w.org AND c.target=w.id WHERE w.org=${link.org} AND w.id=${link.target} AND c.live AND c.inbound=${d} AND w.kind='Webhook' AND w.state='Active' AND NOT w.graph->'nodes' @> '[{"type":"n8n"}]' ON CONFLICT DO NOTHING RETURNING id`);
+    return { queued: !!inserted.length };
+  }
   const [w] = await q<{ id: string; graph: Graph }>(
     sql`SELECT id,graph FROM "Workflow" WHERE digest=${d} AND kind='Webhook' AND (state='Active' OR ${test})`,
   );
@@ -321,6 +343,19 @@ async function execute(q: Query, j: Job, provider: Provider) {
     await q(
       sql`INSERT INTO "Notification"(uid,org,key,body) VALUES(${member},${org},${"workflow:" + j.id + ":" + n.id},${n.type === "Notify" ? value : "Task assigned · " + value}) ON CONFLICT DO NOTHING RETURNING key`,
     );
+  if (n.type === "n8n" && n.route && n.map) {
+    const thread =
+      g.trigger === "Incoming message" ? j.event.split(":")[0] : undefined;
+    const payload = envelope(
+      n.route,
+      n.map,
+      { ...p, thread },
+      g.trigger,
+      j.id + "." + n.id,
+      false,
+    );
+    return { next, delay: 0, log: await deliver(q, org, j.created, payload) };
+  }
   if (n.type === "HTTP GET") await provider.request(n.value);
   return {
     next,
@@ -331,7 +366,7 @@ async function execute(q: Query, j: Job, provider: Provider) {
 
 export async function tick(db: Database, provider = http) {
   await db.query(sql`INSERT INTO "FlowRun"(org,flow,event,graph,actor,payload)
-SELECT w.org,w.id,'due:'||f.task||':'||t.due||':'||f.time,w.graph,w.actor,jsonb_build_object('contact',f.contact)
+SELECT w.org,w.id,'due:'||f.task||':'||t.due||':'||f.time,w.graph,w.actor,jsonb_build_object('contact',f.contact,'task',f.task,'due',t.due||' '||f.time)
 FROM "Workflow" w JOIN "FollowUp" f ON f.org=w.org JOIN "Task" t ON t.org=f.org AND f.task=t.id JOIN "BusinessProfile" b ON b.org=w.org
 WHERE w.state='Active' AND w.kind='Follow-up due' AND NOT t.done AND NOT f.cancelled AND ((nullif(t.due,'')||' '||f.time)::timestamp AT TIME ZONE (b.data->>'zone')) BETWEEN w.started AND now() ON CONFLICT DO NOTHING RETURNING id`);
   await db.query(sql`INSERT INTO "FlowRun"(org,flow,event,graph,actor,payload)

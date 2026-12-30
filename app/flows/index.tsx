@@ -27,6 +27,7 @@ import {
   triggers,
 } from "../lib/flow-model";
 import { message } from "../identity-client";
+import { MappingEditor } from "./connections";
 import Canvas from "./canvas";
 import WorkflowTests from "./qa";
 import "./flow.css";
@@ -551,7 +552,14 @@ function Editor({
                         </label>
                       </>
                     )}
-                    {n.type !== "Assign lead" && (
+                    {n.type === "n8n" && (
+                      <MappingEditor
+                        step={n}
+                        patch={patch}
+                        trigger={g.trigger}
+                      />
+                    )}
+                    {n.type !== "Assign lead" && n.type !== "n8n" && (
                       <label>
                         {n.type === "Create contact"
                           ? "Full name"
@@ -756,9 +764,10 @@ function Editor({
                   )}
                 </>
               )}
-              <h3>n8n · Disconnected</h3>
+              <h3>n8n · Webhooks</h3>
               <small>
-                No provider credentials. Use Test run to preview local routing.
+                Manage the connection in Integrations. Add an n8n step to select
+                a destination and preview fields.
               </small>
             </>
           )}

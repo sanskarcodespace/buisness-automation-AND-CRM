@@ -60,6 +60,9 @@ import { CalendarView, TaskForm, Tasks, fresh } from "./desk/tasks";
 import { Preferences, Palette, AstraPanel, Drawer } from "./desk/tools";
 import "./desk/dashboard.css";
 import { PipelineSummary, SalesSummary } from "./desk/sales-summary";
+const Connections = dynamic(() => import("./flows/connections"), {
+  ssr: false,
+});
 const Flows = dynamic(() => import("./flows"), {
   ssr: false,
   loading: () => <div className="dp dskeleton">Opening workflows…</div>,
@@ -826,6 +829,8 @@ export function Shell({
             <Tasks {...actions} />
           ) : page === "Calendar" ? (
             <CalendarView {...actions} />
+          ) : page === "Integrations" && !demo ? (
+            <Connections b={b} key={b.org} />
           ) : page === "Workflows" && !demo ? (
             <Flows key={b.org} b={b} />
           ) : page === "Unified Inbox" ? (

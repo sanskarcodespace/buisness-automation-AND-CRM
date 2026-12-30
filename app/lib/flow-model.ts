@@ -1,3 +1,4 @@
+import { mapping, routes } from "./n8n-model";
 import { z } from "zod";
 export const triggers = [
   "New lead",
@@ -17,6 +18,7 @@ export const actions = [
   "Create contact",
   "Update contact",
   "HTTP GET",
+  "n8n",
   "Simulate message",
 ] as const;
 export const fields = [
@@ -31,6 +33,8 @@ export const fields = [
 const key = z.string().regex(/^[a-z0-9-]{1,40}$/);
 export const node = z.object({
   id: key,
+  route: z.enum(routes).optional(),
+  map: mapping.optional(),
   type: z.enum(["Trigger", ...actions]),
   x: z.number().min(0).max(6000),
   y: z.number().min(0).max(6000),
@@ -151,7 +155,12 @@ export function check(g: Graph) {
       throw Error("Add a step to the trigger.");
     if (n.type === "Delay" && !/^[1-9]\d{0,4}$/.test(n.value))
       throw Error("Enter a delay of 1–99999 minutes.");
-    if (!["Trigger", "Assign lead"].includes(n.type) && !n.value.trim())
+    if (n.type === "n8n") {
+      const keys = Object.values(n.map ?? {});
+      if (!n.route || !keys.length || new Set(keys).size !== keys.length)
+        throw Error("Choose an n8n destination and unique field names.");
+    }
+    if (!["Trigger", "Assign lead", "n8n"].includes(n.type) && !n.value.trim())
       throw Error("Enter a value for " + n.type + ".");
     if (n.next) visit(n.next);
     if (n.type === "Condition" && n.no) visit(n.no);
