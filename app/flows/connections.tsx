@@ -134,6 +134,14 @@ export default function Connections({ b }: { b: Board }) {
       return () => clearTimeout(id);
     }
   }, [allowed, run]);
+  const monitor = !!state?.health;
+  useEffect(() => {
+    if (!monitor || busy || !allowed) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void run("read");
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [monitor, busy, allowed, run]);
   if (!allowed)
     return (
       <section className="dp">
@@ -170,6 +178,12 @@ export default function Connections({ b }: { b: Board }) {
                     : "No credentials"}
               </span>
             </div>
+            {state.health && (
+              <div role="status">
+                Next.js · {state.health.direct}　 Local worker ·{" "}
+                {state.health.worker}
+              </div>
+            )}
             <small>Workspace · {b.org}</small>
             <p>
               Provision from server environment variables only. Add an n8n step
@@ -292,7 +306,7 @@ export default function Connections({ b }: { b: Board }) {
                 disabled={busy || !state.configured}
                 onClick={() => run("test", { route })}
               >
-                Send synthetic test to n8n
+                {busy ? "Checking connection…" : "Send synthetic test to n8n"}
               </button>
             </div>
             <code style={{ whiteSpace: "pre-wrap" }}>

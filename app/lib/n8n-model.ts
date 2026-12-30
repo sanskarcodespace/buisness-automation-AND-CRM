@@ -84,6 +84,7 @@ export function envelope(
   };
 }
 export type Status = {
+  health?: { direct: string; worker: string };
   signed?: boolean;
   configured: boolean;
   live: boolean;

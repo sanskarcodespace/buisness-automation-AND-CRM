@@ -1,3 +1,4 @@
+import { failure, reachability, workerStatus, supervise } from "./n8n-health";
 import {
   createPrivateKey,
   createHmac,
@@ -153,7 +154,7 @@ async function post(
   } catch (e) {
     if (e instanceof Problem) throw e;
     throw new Problem(
-      "n8n unreachable or timed out. Check execution history before retrying.",
+      failure(e) + ". Check execution history before retrying.",
     );
   }
 }
@@ -182,17 +183,27 @@ function proof(text: string, key: string) {
     .update("relay-check-v1:" + text)
     .digest("hex");
 }
-async function workerCheck(org: string, secret: string, route: Route) {
+async function workerCheck(
+  org: string,
+  secret: string,
+  route: Route,
+  id: string,
+) {
   if (
     process.env.NODE_ENV !== "development" ||
     process.env.RELAY_N8N_ORG !== org
   )
     return;
   const fs = await import("node:fs/promises");
-  const beat = await fs.stat(".relay/check-worker").catch(() => null);
-  if (!beat || Date.now() - beat.mtimeMs > 5000) return;
-  const id = randomUUID(),
-    at = Date.now(),
+  let health = await workerStatus();
+  for (let i = 0; i < 10 && health === "Offline"; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    health = await workerStatus();
+  }
+  if (health === "Offline") return;
+  if (!/^(HTTPS reachable|Checking HTTPS|Network timeout|Testing)/.test(health))
+    throw new Problem("Local worker: " + health + ". No event sent.");
+  const at = Date.now(),
     key = open(org, secret);
   const base = ".relay/check-" + id;
   const input = JSON.stringify({ id, org, route, at });
@@ -203,12 +214,18 @@ async function workerCheck(org: string, secret: string, route: Route) {
   );
   await fs.rename(base + ".tmp", base + ".request");
   try {
-    while (Date.now() - at < 24000) {
+    while (Date.now() - at < 54000) {
       await new Promise((resolve) => setTimeout(resolve, 250));
       const response = await fs
         .readFile(base + ".result", "utf8")
         .catch(() => null);
-      if (!response) continue;
+      if (!response) {
+        if (Date.now() - at > 8000 && (await workerStatus()) === "Offline")
+          throw new Problem(
+            "Worker stopped. Check n8n history before retrying.",
+          );
+        continue;
+      }
       const { result, mac } = JSON.parse(response);
       if (typeof result !== "string" || mac !== proof(id + result, key))
         throw new Problem("Invalid local test response.");
@@ -239,7 +256,7 @@ export async function processCheck(job: unknown) {
     .parse(JSON.parse(input));
   if (
     org !== process.env.RELAY_N8N_ORG ||
-    Math.abs(Date.now() - at) > 5000 ||
+    Math.abs(Date.now() - at) > 10000 ||
     mac !== proof(input, key)
   )
     throw new Error("Invalid check");
@@ -301,6 +318,8 @@ export async function settings(
     sql`INSERT INTO "N8nConnection"(org) VALUES(${org}) ON CONFLICT DO NOTHING RETURNING org`,
   );
   const c = await connection(q, org);
+  if (c.secret && !c.inbound && process.env.RELAY_N8N_ORG === org)
+    await supervise();
   const options = await q<{ id: string; name: string }>(
     sql`SELECT id,name FROM "Workflow" WHERE org=${org} AND kind='Webhook' AND state='Active' AND NOT graph->'nodes' @> '[{"type":"n8n"}]' ORDER BY name`,
   );
@@ -374,9 +393,13 @@ export async function settings(
       if (!c.secret) throw new Problem("Provision server credentials first.");
       try {
         if (!c.inbound) {
-          result =
-            (await workerCheck(org, c.secret, r)) ??
-            (await checkSigned(org, c.secret, fixture));
+          const direct =
+            process.env.NODE_ENV !== "development" ||
+            (await reachability()) === "HTTPS reachable";
+          const fallback = direct
+            ? undefined
+            : await workerCheck(org, c.secret, r, fixture.id);
+          result = fallback ?? (await checkSigned(org, c.secret, fixture));
         } else result = r + " · " + (await post(org, c.secret, fixture));
       } catch (e) {
         result =
@@ -391,6 +414,17 @@ export async function settings(
   }
   const v = await connection(q, org);
   return {
+    ...(process.env.NODE_ENV === "development" &&
+    v?.secret &&
+    !v.inbound &&
+    process.env.RELAY_N8N_ORG === org
+      ? {
+          health: {
+            direct: await reachability(),
+            worker: await workerStatus(),
+          },
+        }
+      : {}),
     signed: !!v?.secret && !v.inbound,
     configured: !!v?.secret,
     live: !!v?.live,

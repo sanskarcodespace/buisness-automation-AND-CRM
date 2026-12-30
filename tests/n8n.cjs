@@ -6,6 +6,11 @@ const { node } = require("../.test-build/flow-model");
 const { template, routes, host, path } = require("../.test-build/n8n-model");
 const { sql } = require("../.test-build/db");
 module.exports = async (db, uid, org, viewer, other) => {
+  const { failure } = require("../.test-build/n8n-health");
+  a.match(failure({ cause: { code: "ENOTFOUND" } }), /DNS/);
+  a.match(failure({ cause: { code: "CERT_HAS_EXPIRED" } }), /TLS/);
+  a.match(failure({ cause: { code: "ECONNREFUSED" } }), /refused/);
+  a.match(failure({ name: "TimeoutError" }), /timeout/);
   const q = db.query,
     manage = (kind, data = {}) => settings(q, uid, org, { kind, ...data });
   const original = global.fetch,
