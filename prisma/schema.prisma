@@ -103,6 +103,7 @@ model Organisation {
 }
 
 model Membership {
+  reports InsightReport[]
   crmContacts Contact[]
   crmDeals    Deal[]
   uid         String
@@ -484,6 +485,8 @@ model Passage {
   @@index([terms],type: Gin)
 }
 model BotThread {
+ resolved DateTime? @db.Timestamptz(6)
+ escalated Boolean @default(false)
   assignee String?
   priority String @default("Normal")
   status String @default("Open")
@@ -548,6 +551,7 @@ model Workflow {
 }
 
 model FlowRun {
+ finished DateTime? @db.Timestamptz(6)
  id String @id @default(dbgenerated("gen_random_uuid()::text"))
  org String
  flow String
@@ -615,4 +619,17 @@ model CampaignAsset {
  name String
  data Json
  @@id([org,kind,name])
+}
+
+model InsightReport {
+ id String @id @default(dbgenerated("gen_random_uuid()::text"))
+ org String
+ uid String
+ member Membership @relation(fields:[uid,org],references:[uid,org],onDelete:Cascade,onUpdate:NoAction)
+ name String
+ config Json
+ due DateTime? @db.Timestamptz(6)
+ snapshot Json?
+ @@index([org,uid],map:"InsightReport_owner")
+ @@index([due],map:"InsightReport_due")
 }

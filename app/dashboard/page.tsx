@@ -21,6 +21,7 @@ export default async function Page({
   }
   const local = process.env.NODE_ENV === "development";
   const start =
+    local && qa==="reports"?"Reports":local && (qa==="analytics"||qa==="analytics-tests")?"Analytics":
     local && (qa==="campaigns"||qa==="campaign-tests")?"Campaigns":local && qa === "n8n"
       ? "Integrations"
       : local && (qa === "workflows" || qa === "workflow-tests")

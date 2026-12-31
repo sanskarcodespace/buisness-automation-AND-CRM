@@ -1,0 +1,222 @@
+.bi {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 56px;
+}
+.bi .dp {
+  min-width: 0;
+  padding: var(--pad);
+}
+.bi .birow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin: 8px 0;
+}
+.bi h3 {
+  font-size: 16px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bi :is(input, select, .dbtn) {
+  max-width: 100%;
+  min-width: 0;
+}
+.bi .tools input[type="number"] {
+  width: 110px;
+}
+.bi .dbtn[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.bi :is(button, summary) {
+  cursor: pointer;
+}
+.bi :disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.bi small,
+.bi summary {
+  color: var(--sub);
+  font-size: 12px;
+}
+.bi .report {
+  border-top: 1px solid var(--edge);
+  padding: 12px 0;
+}
+.bi .report div {
+  margin-right: auto;
+}
+.bigrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 12px;
+}
+.bi .bikpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px;
+}
+.bi .bikpi[data-active="true"] {
+  border-color: var(--accent);
+}
+.bi .bikpi > button {
+  text-align: left;
+  width: 100%;
+}
+.bi .bikpi strong {
+  display: block;
+  font-size: 24px;
+  letter-spacing: -0.04em;
+  margin: 6px 0;
+  font-variant-numeric: tabular-nums;
+}
+.bi .bikpi .birow {
+  margin: 10px 0 0;
+  color: var(--sub);
+  font-size: 12px;
+}
+.bi .bikpi .birow button {
+  min-height: 30px;
+  min-width: 26px;
+}
+.bi .bikpi .birow button:last-child {
+  margin-left: auto;
+  color: var(--accent);
+}
+.bi .biscroll {
+  overflow: auto;
+  max-height: 420px;
+  margin-top: 15px;
+}
+.bi table {
+  width: 100%;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.bi :is(th, td) {
+  text-align: right;
+  padding: 10px;
+  border-bottom: 1px solid var(--edge);
+}
+.bi th:first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  background: var(--paper);
+  max-width: 180px;
+  white-space: normal;
+}
+.bi thead {
+  position: sticky;
+  top: 0;
+  background: var(--canvas);
+  z-index: 1;
+}
+.bi td button:hover {
+  text-decoration: underline;
+  color: var(--accent);
+}
+.bi dialog {
+  margin: auto;
+  width: min(560px, 94vw);
+  max-height: 80dvh;
+  padding: 22px;
+  border-radius: 16px;
+  color: var(--fg);
+  background: var(--paper);
+}
+.bi dialog::backdrop {
+  background: #071f1966;
+}
+.biheat {
+  display: grid;
+  grid-template-columns: 36px repeat(24, 1fr);
+  gap: 3px;
+  min-width: 710px;
+  text-align: center;
+  font-size: 11px;
+  margin: 3px 0;
+}
+.biheat span {
+  border-radius: 4px;
+  min-height: 22px;
+  padding: 3px;
+}
+@media (max-width: 580px) {
+  .bi .tools :is(select, input:not([type="checkbox"])) {
+    flex: 1 1 132px;
+    width: 100%;
+  }
+  .bi .bikpi .birow button {
+    min-height: 42px;
+  }
+  .bi .dp {
+    padding: 12px;
+  }
+}
+@media print {
+  body *:has(.bi) > *:not(:has(.bi), .bi) {
+    display: none !important;
+  }
+  .bi .tools,
+  .bi details,
+  .bi dialog {
+    display: none !important;
+  }
+  .desk:has(.bi) {
+    display: block;
+    --fg: black;
+    --paper: white;
+    --canvas: white;
+    --sub: #333;
+  }
+  .bi,
+  .bi .biscroll {
+    display: block;
+    max-height: none;
+    overflow: visible;
+  }
+  .bi table {
+    font-size: 9px;
+    white-space: normal;
+    table-layout: fixed;
+  }
+  .bi :is(td, th) {
+    padding: 2px;
+  }
+  .bi .bikpi {
+    break-inside: avoid;
+  }
+  @page {
+    size: landscape;
+  }
+}
+.bi .bifunnel {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 82px 1fr 50px;
+  text-align: left;
+  gap: 8px;
+  width: 100%;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.bi .bifunnel meter {
+  width: 100%;
+  height: 18px;
+}
+.bi .bifunnel meter::-webkit-meter-optimum-value {
+  background: #079572;
+}
+.bi .bifunnel b {
+  text-align: right;
+}

@@ -63,6 +63,7 @@ import { PipelineSummary, SalesSummary } from "./desk/sales-summary";
 const Connections = dynamic(() => import("./flows/connections"), {
   ssr: false,
 });
+const Insights = dynamic(()=>import("./insights"),{loading:()=> <p className="dskeleton">Loading insights…</p>});
 const Campaigns = dynamic(()=>import("./campaigns"),{loading:()=> <p className="dskeleton">Loading campaigns…</p>});
 const Flows = dynamic(() => import("./flows"), {
   ssr: false,
@@ -510,7 +511,7 @@ export function Shell({
     filtered =
       overview ||
       (demo && page === "CRM Pipeline") ||
-      page === "Analytics" ||
+      (page === "Analytics" && (demo || ["AGENT","VIEWER"].includes(b.role))) ||
       (demo && page === "Unified Inbox");
   const alert = error && (
     <div role="alert" className="derror">
@@ -872,6 +873,7 @@ export function Shell({
             </div>
           ) : page === "CRM Pipeline" ? (
             widgets.Pipeline
+          ) : (page==="Analytics"||page==="Reports")&&!demo&&["OWNER","ADMIN","MANAGER"].includes(b.role)?(<Insights key={b.org} org={b.org} zone={b.profile.zone} reportsPage={page==="Reports"}/>) : page==="Reports"?(<p className="dp">Reports require a manager, admin or owner in a workspace outside demo mode.</p>
           ) : page === "Analytics" ? (
             <>
               {widgets.Metrics}

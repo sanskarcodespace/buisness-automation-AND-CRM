@@ -1,3 +1,4 @@
+import { insights } from "../../../lib/insights";
 import { campaigns } from "../../../lib/campaigns";
 import { settings } from "../../../lib/n8n";
 import { workflows } from "../../../lib/flows";
@@ -100,6 +101,7 @@ export async function POST(
         "board",
         "notifications",
         "crm",
+        "insights",
         "campaigns",
         "n8n",
         "flows",
@@ -119,6 +121,7 @@ export async function POST(
         await limit(q, "notifications:" + u.uid, 1800);
         return reply({ notes: await notifications(q, u.uid, body.org) });
       }
+      if(action==="insights"){if(!u.done)throw new Problem("Complete onboarding first.",403);await limit(q,"insights:"+u.uid,600);return reply(await insights(db,u.uid,body))}
       if(action==="campaigns"){
         if(!u.done)throw new Problem("Complete onboarding first.",403);
         await limit(q,"campaigns:"+u.uid,300)

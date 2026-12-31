@@ -1,3 +1,4 @@
+import {reportTick} from "./insights"
 import { campaignTick, recoverCampaignTests } from "./campaigns";
 import { tick } from "./flows";
 import { database } from "./db";
@@ -18,6 +19,7 @@ export function startWorker() {
       }
       await tick(await database());
       await campaignTick(await database());
+      await reportTick(await database());
     } catch {
       console.error(
         "Relay workflow worker failed. Check database and migrations.",
