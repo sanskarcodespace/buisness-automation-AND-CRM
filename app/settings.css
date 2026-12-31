@@ -1,0 +1,154 @@
+.scenter {
+  display: grid;
+  grid-template-columns: 185px minmax(0, 780px);
+  gap: clamp(16px, 3vw, 44px);
+  align-items: start;
+}
+.scenter nav {
+  display: grid;
+  gap: 3px;
+  position: sticky;
+  top: 88px;
+}
+.scenter nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 9px;
+  min-height: 42px;
+  padding: 9px 13px;
+  font-weight: 550;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.scenter nav button:hover,
+.scenter nav [aria-current] {
+  background: var(--wash);
+  color: var(--accent);
+}
+.scenter > fieldset {
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--paper);
+  min-width: 0;
+  padding: clamp(16px, 3vw, 30px);
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.scenter h2 {
+  font-size: 21px;
+  letter-spacing: -0.6px;
+}
+.scenter h3 {
+  font-size: 15px;
+}
+.scenter form,
+.scenter section {
+  display: grid;
+  gap: 15px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+  align-items: end;
+}
+.scenter section {
+  grid-template-columns: minmax(0, 1fr);
+}
+.scenter :is(h3, p, .srow, .spicture, form > button) {
+  grid-column: 1/-1;
+}
+.scenter label {
+  font-size: 13px;
+  font-weight: 550;
+  min-width: 0;
+}
+.scenter :is(input:not([type="checkbox"]), select) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 8px;
+  padding: 9px 11px;
+  min-height: 42px;
+  margin-top: 6px;
+  color: var(--fg);
+  background: var(--canvas);
+  border: 1px solid var(--edge);
+  font: inherit;
+}
+.scenter input[type="color"] {
+  padding: 4px;
+}
+.scenter input[type="checkbox"] {
+  accent-color: var(--accent);
+  margin-right: 6px;
+}
+.scenter :is(.srow, .spicture, .sitem) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.scenter .spicture img {
+  border-radius: 14px;
+}
+.scenter .sitem {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--edge);
+  font-size: 13px;
+}
+.scenter .sitem small {
+  margin-left: auto;
+}
+.scenter .dbtn {
+  justify-self: start;
+  min-height: 39px;
+}
+.scenter p,
+.scenter small {
+  color: var(--sub);
+  line-height: 1.6;
+}
+.scenter .sonce,
+.scenter [role="status"] {
+  padding: 14px;
+  color: var(--accent);
+  background: var(--wash);
+  border-radius: 10px;
+}
+.scenter pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 12px 0;
+  user-select: text;
+}
+.scenter :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 980px) {
+  .scenter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scenter nav {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .scenter nav button {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 600px) {
+  .scenter form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .scenter :is(input, select) {
+    font-size: 16px !important;
+  }
+  .scenter .dbtn {
+    min-height: 44px;
+  }
+}

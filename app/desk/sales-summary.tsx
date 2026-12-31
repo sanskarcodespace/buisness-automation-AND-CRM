@@ -4,10 +4,10 @@ import { money } from "./analytics";
 import { localDay } from "../lib/board-model";
 type Props = { b: Board; rows: Snapshot[]; open: (id: string) => void };
 export function PipelineSummary({
-  rows,
+  rows,currency,
   go,
 }: {
-  rows: Snapshot[];
+  rows: Snapshot[];currency?:string;
   go: () => void;
 }) {
   const names = Array.from(new Set(rows.map((r) => r.stageName)));
@@ -22,7 +22,7 @@ export function PipelineSummary({
         </button>
       </div>
       <small>
-        Open deal value · {money(rows.reduce((n, r) => n + r.opened, 0))}
+        Open deal value · {money(rows.reduce((n, r) => n + r.opened, 0),currency)}
       </small>
       {!total && <div className="dz">No leads created in this period</div>}
       {names.map((name) => {
@@ -33,7 +33,7 @@ export function PipelineSummary({
             <span>{name}</span>
             <progress value={n} max={total} />
             <b>{n}</b>
-            <small>{money(group.reduce((s, r) => s + r.amount, 0))}</small>
+            <small>{money(group.reduce((s, r) => s + r.amount, 0),currency)}</small>
           </div>
         );
       })}
@@ -78,7 +78,7 @@ export function SalesSummary({ b, rows, open }: Props) {
               <b>
                 {group.reduce((n, r) => n + r.count, 0)} ·{" "}
                 {group.reduce((n, r) => n + r.wins, 0)} ·{" "}
-                {money(group.reduce((n, r) => n + r.won, 0))}
+                {money(group.reduce((n, r) => n + r.won, 0),b.profile.currency)}
               </b>
             </div>
           );

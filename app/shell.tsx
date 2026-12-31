@@ -64,6 +64,7 @@ import { PipelineSummary, SalesSummary } from "./desk/sales-summary";
 const Connections = dynamic(() => import("./flows/connections"), {
   ssr: false,
 });
+const Center = dynamic(()=>import("./settings"),{loading:()=> <p className="dskeleton">Loading settings…</p>});
 const Team = dynamic(()=>import("./team"),{loading:()=> <p className="dskeleton">Loading team…</p>});
 const Insights = dynamic(()=>import("./insights"),{loading:()=> <p className="dskeleton">Loading insights…</p>});
 const Campaigns = dynamic(()=>import("./campaigns"),{loading:()=> <p className="dskeleton">Loading campaigns…</p>});
@@ -174,18 +175,19 @@ function demoBoard(data: Board): Board {
 }
 export function Shell({
   data,
-  email,
+  email,settingsTab,
   start: initialPage = "Overview",
   simulate = false,
   handoff,
 }: {
   data: Board;
-  email: string;
+  email: string;settingsTab?:string;
   start?: string;
   simulate?: boolean;
   handoff?: string;
 }) {
 
+  const [section,openSection]=useState(({security:"Security","security-tests":"Security lab",notifications:"Notifications",developer:"Developer",workspaces:"Workspaces",data:"Data"} as Record<string,string>)[settingsTab??""]??"Personal")
   const [customer, target] = useState("");
   const [live, save] = useState(data),
     [sample, setDemo] = useState<Board | null>(null),
@@ -310,7 +312,7 @@ export function Shell({
   function go(name: string) {
     menu(false);
     close();
-    if (name === "Astra Assistant" || name === "Settings") {
+    if (name === "Astra Assistant" || (demo && name === "Settings")) {
       show(name);
       return;
     }
@@ -448,7 +450,7 @@ export function Shell({
   }
   const widgets = {
     Metrics: (
-      <Metrics
+      <Metrics currency={b.profile.currency}
         stats={stats}
         detail={(i) => {
           detail(i);
@@ -501,7 +503,7 @@ export function Shell({
     Pipeline: demo ? (
       <Pipeline rows={stats.rows} />
     ) : (
-      <PipelineSummary rows={stats.cohort} go={() => go("CRM Pipeline")} />
+      <PipelineSummary currency={b.profile.currency} rows={stats.cohort} go={() => go("CRM Pipeline")} />
     ),
     Insights: (
       <>
@@ -738,6 +740,7 @@ export function Shell({
               <div className="df">
                 <b>{b.profile.business}</b>
                 <small>· {b.role.toLowerCase()}</small>
+                {!demo&&b.profile.openNow!=null&&<small>{b.profile.openNow?"Open now":"Outside business hours"}</small>}
                 <small className="dstatus">● {demo ? "Demo" : "Active"}</small>
               </div>
             </div>
@@ -828,7 +831,7 @@ export function Shell({
                 </button>
               )}
             </div>
-          ) : page==="Team Members"&&!demo?(
+          ) : page==="Settings"&&!demo?(<Center key={b.org+section} actions={actions} initial={section} go={go}/>):page==="Team Members"&&!demo?(
             <Team key={b.org} b={b}/>
           ) : page === "Tasks" ? (
             <Tasks {...actions} />
@@ -990,6 +993,7 @@ export function Shell({
               <button className="dbtn" onClick={() => show("Settings")}>
                 Dashboard preferences
               </button>
+              {!demo&&<button className="dbtn" onClick={()=>{openSection("Personal");go("Settings")}}>Account settings</button>}
               <button className="dbtn" onClick={() => exit(false)}>
                 <LogOut size={16} />
                 Sign out
@@ -1009,7 +1013,7 @@ export function Shell({
                 >
                   Mark all as read
                 </button>
-                <button className="dbtn" onClick={() => show("Settings")}>
+                <button className="dbtn" onClick={() => {if(demo)show("Settings");else {openSection("Notifications");go("Settings")}}}>
                   Preferences
                 </button>
               </div>
@@ -1028,8 +1032,8 @@ export function Shell({
                     {!n.seen && <i>● </i>}
                     {n.body}
                     <small>
-                      {new Date(n.stamp).toLocaleString("en-IN", {
-                        timeZone: b.profile.zone,
+                      {new Date(n.stamp).toLocaleString(b.profile.locale==="Hindi"?"hi-IN":b.profile.dateFormat==="MM/DD/YYYY"?"en-US":b.profile.dateFormat==="YYYY-MM-DD"?"sv-SE":"en-IN", {
+                        timeZone: b.profile.personalZone||b.profile.zone,
                       })}
                     </small>
                   </span>

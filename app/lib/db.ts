@@ -90,7 +90,7 @@ export async function ensureReports(db: Database) {
     return;
   return (ready ??= db
     .transaction(async (q) => {
-      for (const name of ["202612310002_reports", "202612310003_team","202612310004_session_scope"]) {
+      for (const name of ["202612310002_reports", "202612310003_team","202612310004_session_scope","202701010001_settings"]) {
         if (
           (await q(sql`SELECT name FROM "_relay_versions" WHERE name=${name}`))
             .length
@@ -100,7 +100,7 @@ export async function ensureReports(db: Database) {
           "prisma/migrations/" + name + "/migration.sql",
           "utf8",
         );
-        for (const statement of ddl.split(/;\n(?=CREATE|ALTER)/))
+        for (const statement of ddl.split(/;\n(?=CREATE|ALTER|UPDATE)/))
           await q(Prisma.raw(statement));
         await q(
           sql`INSERT INTO "_relay_versions" VALUES (${name}) RETURNING name`,

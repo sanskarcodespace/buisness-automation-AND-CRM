@@ -17,7 +17,7 @@ export async function authorize(
   action: keyof typeof permissions, area?:import("./team-model").Area,
 ) {
   const [m] = await q<{ role: Role }>(
-    sql`SELECT role::text AS role FROM "Membership" WHERE uid=${uid} AND org=${org} AND active AND NOT (coalesce(${area??null}::text,'')=ANY(denied))`,
+    sql`SELECT role::text AS role FROM "Membership" WHERE uid=${uid} AND org=${org} AND active AND org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND NOT (coalesce(${area??null}::text,'')=ANY(denied))`,
   );
   if (!m || !permissions[action].includes(m.role))
     throw new Problem("Workspace access denied.", 403);
@@ -92,18 +92,24 @@ export async function save(
 }
 export async function dashboard(q: Query, uid: string, requested?: string) {
   const list = await q<{ id: string; name: string; slug: string }>(
-    sql`SELECT o.id,o.name,o.slug FROM "Organisation" o JOIN "Membership" m ON o.id=m.org WHERE m.uid=${uid} AND m.active ORDER BY o.created`,
+    sql`SELECT o.id,o.name,o.slug FROM "Organisation" o JOIN "Membership" m ON o.id=m.org WHERE m.uid=${uid} AND m.active AND NOT o.archived ORDER BY o.created`,
   );
   const org = requested ?? list[0]?.id;
   if (!org) throw new Problem("No workspace membership.", 403);
   const role = await authorize(q, uid, org, "read");
   const [profile] = await q<{
+    currency?:string; dateFormat?:string; personalZone?:string; locale?:string; restricted?:string[]; openNow?:boolean;
     business: string;
     color: string;
     logo: string;
     zone: string;
   }>(
-    sql`SELECT b.data->>'business' AS business,b.data->>'color' AS color,b.data->>'logo' AS logo,b.data->>'zone' AS zone FROM "BusinessProfile" b JOIN "Membership" m ON b.org=m.org WHERE b.org=${org} AND m.uid=${uid}`,
+    sql`SELECT m.denied AS restricted,m.preferences->>'zone' AS "personalZone",m.preferences->>'language' AS locale,
+    CASE WHEN b.data ? 'days' THEN (b.data->>'available')::boolean
+      AND (b.data->'days') ? to_char(now() AT TIME ZONE (b.data->>'zone'),'Dy')
+      AND NOT ((b.data->'holidays') ? to_char(now() AT TIME ZONE (b.data->>'zone'),'YYYY-MM-DD'))
+      AND (b.data->>'opens'='' OR (to_char(now() AT TIME ZONE (b.data->>'zone'),'HH24:MI')>=b.data->>'opens' AND to_char(now() AT TIME ZONE (b.data->>'zone'),'HH24:MI')<b.data->>'closes'))
+      ELSE NULL END AS "openNow",b.data->>'currency' AS currency,b.data->>'dateFormat' AS "dateFormat",b.data->>'business' AS business,b.data->>'color' AS color,b.data->>'logo' AS logo,b.data->>'zone' AS zone FROM "BusinessProfile" b JOIN "Membership" m ON b.org=m.org WHERE b.org=${org} AND m.uid=${uid}`,
   );
   if (!profile) throw new Problem("Workspace unavailable.", 403);
   const { data } = await progress(q, uid);

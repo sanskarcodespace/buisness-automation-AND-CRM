@@ -16,6 +16,11 @@ enum Role {
 }
 
 model User {
+  factor String?
+  pending String?
+  recovery String[] @default([])
+  counter BigInt @default(-1)
+  revision Int @default(0)
   id           String             @id
   email        String             @unique
   password     String?
@@ -42,6 +47,8 @@ model Account {
 }
 
 model Session {
+  sid String @unique @default(dbgenerated("gen_random_uuid()::text"))
+  device String @default("")
   workspace String?
   hash    String   @id
   uid     String
@@ -67,6 +74,8 @@ model PasswordReset {
 }
 
 model Organisation {
+  archived Boolean @default(false)
+  revision Int @default(0)
   rotation Int @default(0)
   units Json @default("[]")
   campaigns Campaign[]
@@ -106,6 +115,8 @@ model Organisation {
 }
 
 model Membership {
+  preferences Json @default("{}")
+  keys AccessKey[]
   active Boolean @default(true)
   available Boolean @default(true)
   alias String @default("")
@@ -205,6 +216,9 @@ model Task {
 }
 
 model Notification {
+  archived Boolean @default(false)
+  category String @default("General")
+  release DateTime @default(now()) @db.Timestamptz(6)
   uid     String
   org     String
   key     String
@@ -660,4 +674,19 @@ model TeamPost {
  replies TeamPost[] @relation("Replies")
  @@unique([org,id])
  @@index([org,created],map:"TeamPost_recent")
+}
+
+model AccessKey {
+  id String @id
+  org String
+  uid String
+  name String
+  hash String @unique
+  hint String
+  scope String
+  expires DateTime @db.Timestamptz(6)
+  revoked DateTime? @db.Timestamptz(6)
+  used DateTime? @db.Timestamptz(6)
+  member Membership @relation(fields:[uid,org], references:[uid,org], onDelete:Cascade)
+  @@index([org])
 }

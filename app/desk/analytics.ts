@@ -6,7 +6,7 @@ import {
   dayLabel,
 } from "../lib/board-model";
 export const channels = ["WhatsApp", "Instagram", "Messenger", "Website"];
-export const money = (n: number) => "₹" + n.toLocaleString("en-IN");
+export const money = (n:number,currency?:string) => !currency||currency==="INR"?"₹"+n.toLocaleString("en-IN"):n.toLocaleString("en-US",{style:"currency",currency,minimumFractionDigits:0});
 export const labels = [
   "Total conversations",
   "Total leads",

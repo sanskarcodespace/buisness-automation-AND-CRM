@@ -23,6 +23,7 @@ export default async function Page({
   }
   const local = process.env.NODE_ENV === "development";
   const start =
+    local && ["settings","security","security-tests","notifications","developer","workspaces","data"].includes(qa??"")?"Settings":
     local && (qa==="team"||qa==="team-tests")?"Team Members":
     local && qa==="reports"?"Reports":local && (qa==="analytics"||qa==="analytics-tests")?"Analytics":
     local && (qa==="campaigns"||qa==="campaign-tests")?"Campaigns":local && qa === "n8n"
@@ -49,6 +50,7 @@ export default async function Page({
         (handoff ?? "") +
         (local && qa === "simulation" ? "-sim" : "")
       }
+      settingsTab={local?qa:undefined}
       simulate={local && qa === "simulation"}
       start={start}
       handoff={handoff}

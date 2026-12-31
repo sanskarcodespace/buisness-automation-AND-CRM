@@ -444,7 +444,7 @@ export async function recoverCampaignTests(db: Database) {
 export async function campaignTick(db: Database) {
   return db.transaction(async (q) => {
     const [j] = await q<Job>(
-      sql`SELECT c.*,b.data->>'zone' zone FROM "Campaign" c JOIN "BusinessProfile" b ON b.org=c.org JOIN "Organisation" o ON o.id=c.org WHERE c.state IN ('Running','Scheduled') AND c.due<=now() ORDER BY c.due LIMIT 1 FOR UPDATE OF o,c SKIP LOCKED`,
+      sql`SELECT c.*,b.data->>'zone' zone FROM "Campaign" c JOIN "BusinessProfile" b ON b.org=c.org JOIN "Organisation" o ON o.id=c.org WHERE NOT o.archived AND c.state IN ('Running','Scheduled') AND c.due<=now() ORDER BY c.due LIMIT 1 FOR UPDATE OF o,c SKIP LOCKED`,
     );
     if (!j) return;
     await q(sql`SAVEPOINT campaign_batch`);

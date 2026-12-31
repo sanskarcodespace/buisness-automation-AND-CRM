@@ -343,7 +343,7 @@ async function generate(
 export async function reportTick(db: Database) {
   await db.transaction(async (q) => {
     const [r] = await q<{ org: string; uid: string; id: string }>(
-      sql`SELECT r.org,r.uid,r.id FROM "InsightReport" r JOIN "Membership" m USING(org,uid) WHERE m.active AND NOT ('Reports'=ANY(m.denied)) AND due<=now() AND m.role IN ('OWNER','ADMIN','MANAGER') ORDER BY due LIMIT 1 FOR UPDATE OF r SKIP LOCKED`,
+      sql`SELECT r.org,r.uid,r.id FROM "InsightReport" r JOIN "Membership" m USING(org,uid) WHERE m.active AND r.org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND NOT ('Reports'=ANY(m.denied)) AND due<=now() AND m.role IN ('OWNER','ADMIN','MANAGER') ORDER BY due LIMIT 1 FOR UPDATE OF r SKIP LOCKED`,
     );
     if (r) await generate(q, r.org, r.uid, r.id, await zoneOf(q, r.org));
   });

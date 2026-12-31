@@ -6,6 +6,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { sql, type Database, type Query } from "./db";
+import {verifyFactor} from "./factor";
 import { email, password, token } from "./fields";
 export class Problem extends Error {
   constructor(
@@ -28,6 +29,11 @@ const derive = (p: string, salt: string) =>
       (err, key) => (err ? reject(err) : resolve(key)),
     ),
   );
+export async function passwordMatches(value:string,encoded:string|null){
+ if(!encoded)return false
+ const [salt,key]=encoded.split(":")
+ return timingSafeEqual(await derive(value,salt),Buffer.from(key,"hex"))
+}
 export async function hash(p: string) {
   const salt = secret();
   return salt + ":" + (await derive(password.parse(p), salt)).toString("hex");
@@ -50,11 +56,11 @@ export async function log(
     sql`INSERT INTO "AuditLog"(id,uid,event,org) VALUES(${id()},${uid},${event},${org}) RETURNING id`,
   );
 }
-export async function issue(q: Query, uid: string, remember: boolean) {
+export async function issue(q: Query, uid: string, remember: boolean, device="") {
   const value = secret(),
     seconds = remember ? 2592000 : 43200;
   await q(
-    sql`INSERT INTO "Session"(hash,uid,expires) VALUES(${digest(value)},${uid},now()+${seconds}::integer*interval '1 second') RETURNING uid`,
+    sql`INSERT INTO "Session"(hash,uid,device,expires) VALUES(${digest(value)},${uid},${device.slice(0,240)},now()+${seconds}::integer*interval '1 second') RETURNING uid`,
   );
   await log(q, uid, "signed_in");
   return { value, seconds, remember };
@@ -64,9 +70,9 @@ export async function current(q: Query, value?: string) {
   const [user] = await q<{uid:string;email:string;done:boolean;workspace:string|null;expires:Date;access:string}>(
     sql`SELECT s.uid,u.email,p.completed IS NOT NULL AS done,s.expires AT TIME ZONE 'UTC' AS expires,
     (SELECT m.org FROM "Membership" m JOIN "Organisation" o ON o.id=m.org
-     WHERE m.uid=s.uid AND m.active ORDER BY (m.org=s.workspace) DESC,o.created,m.org LIMIT 1) AS workspace,
-    coalesce((SELECT jsonb_agg(jsonb_build_array(m.org,m.role,m.denied) ORDER BY m.org)::text
-       FROM "Membership" m WHERE m.uid=s.uid AND m.active),'[]') AS access
+     WHERE m.uid=s.uid AND m.active AND NOT o.archived ORDER BY (m.org=s.workspace) DESC,o.created,m.org LIMIT 1) AS workspace,
+    coalesce((SELECT jsonb_agg(jsonb_build_array(m.org,m.role,m.denied,o.revision,o.archived,u.revision) ORDER BY m.org)::text
+       FROM "Membership" m JOIN "Organisation" o ON o.id=m.org WHERE m.uid=s.uid AND m.active),'[]') AS access
     FROM "Session" s JOIN "User" u ON s.uid=u.id LEFT JOIN "Onboarding" p ON p.uid=s.uid
     WHERE s.hash=${digest(value)} AND s.expires>now() AND u.verified IS NOT NULL`)
   if(!user)return null
@@ -77,7 +83,7 @@ export async function current(q: Query, value?: string) {
 }
 export async function selectWorkspace(q:Query,value:string,org:string){
   const rows=await q(sql`UPDATE "Session" s SET workspace=${org} WHERE s.hash=${digest(value)}
-    AND s.expires>now() AND EXISTS(SELECT 1 FROM "Membership" m WHERE m.uid=s.uid AND m.org=${org} AND m.active) RETURNING s.uid`)
+    AND s.expires>now() AND EXISTS(SELECT 1 FROM "Membership" m JOIN "Organisation" o ON o.id=m.org WHERE m.uid=s.uid AND m.org=${org} AND m.active AND m.org IN (SELECT id FROM "Organisation" WHERE NOT archived)) RETURNING s.uid`)
   if(!rows.length)throw new Problem("Workspace unavailable.",403)
 }
 export async function logout(q: Query, value: string) {
@@ -155,7 +161,7 @@ export async function login(
   db: Database,
   address: string,
   p: string,
-  remember: boolean,
+  remember: boolean, code="", device="",
 ) {
   const [u] = await db.query<{
     id: string;
@@ -183,7 +189,8 @@ export async function login(
       ).length
     )
       throw new Problem("Please sign in again.", 401);
-    return issue(q, u.id, remember);
+    if(!await verifyFactor(q,u.id,code)) throw new Problem("Enter a valid authenticator or unused recovery code.",401);
+    return issue(q, u.id, remember,device);
   });
 }
 export async function googleLogin(

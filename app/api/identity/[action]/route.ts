@@ -9,6 +9,7 @@ import { crm } from "../../../lib/crm";
 import { mutate, notifications } from "../../../lib/board";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import {settings as preferences} from "../../../lib/settings";
 import sharp from "sharp";
 import { database, sql } from "../../../lib/db";
 import { email, token, password } from "../../../lib/fields";
@@ -85,7 +86,7 @@ export async function POST(
     const { action } = await params,
       body = await read(
         req,
-        action === "studio" ? 3000000 : action === "inbox" ? 700000 : 350000,
+        action === "settings" ? 16000000 : action === "studio" ? 3000000 : action === "inbox" ? 700000 : 350000,
       ),
       value = req.cookies.get(cookieName)?.value || "";
     const expected=req.headers.get("x-relay-revision")
@@ -101,6 +102,7 @@ export async function POST(
       q = db.query;
     if (
       [
+        "settings",
         "workspace",
         "save",
         "finish",
@@ -123,6 +125,11 @@ export async function POST(
         return reply({changed:true})
       }
       if (!u) throw new Problem("Sign in again to continue.", 401);
+      if(action==="settings"){
+        if(!u.done)throw new Problem("Complete onboarding first.",403)
+        if(body.kind==="lab"&&(process.env.NODE_ENV!=="development"||!["localhost","127.0.0.1"].includes(req.nextUrl.hostname)))throw new Problem("Unavailable",403)
+        return reply(await preferences(db,u.uid,value,body))
+      }
       if (action === "logout-all") {
         await q(sql`DELETE FROM "Session" WHERE uid=${u.uid} RETURNING uid`);
         await sessionCookie(null);
@@ -235,7 +242,7 @@ export async function POST(
         db,
         address,
         z.string().min(1).max(128).parse(body.password),
-        body.remember === true,
+        body.remember === true, z.string().max(64).parse(body.code??""),req.headers.get("user-agent")??"",
       );
       await sessionCookie(s);
       return reply({

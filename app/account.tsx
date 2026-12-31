@@ -233,7 +233,7 @@ export function Account({
                   {
                     email: form.get("email"),
                     password: pass,
-                    remember: form.has("remember"),
+                    remember: form.has("remember"),code: form.get("code") || "",
                     token: key,
                   },
                 );
@@ -313,6 +313,7 @@ export function Account({
                 />
               </label>
             )}
+            {login && <details open={err.includes("authenticator")||undefined}><summary>Two-factor authentication</summary><label>Authenticator or recovery code<input name="code" autoComplete="one-time-code" maxLength={64}/></label></details>}
             {login && (
               <div className="between">
                 <label>

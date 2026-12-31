@@ -238,7 +238,7 @@ export async function receive(
     await limit(q, "n8n:" + link.org, 120);
     const p = input.parse(body);
     const [row] = await q<{ graph: Graph }>(
-      sql`SELECT graph FROM "Workflow" WHERE id=${link.target} AND org=${link.org} AND kind='Webhook' AND state='Active' AND NOT graph->'nodes' @> '[{"type":"n8n"}]'`,
+      sql`SELECT graph FROM "Workflow" WHERE org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND id=${link.target} AND org=${link.org} AND kind='Webhook' AND state='Active' AND NOT graph->'nodes' @> '[{"type":"n8n"}]'`,
     );
     if (!row) throw new Problem("Inbound workflow unavailable.", 409);
     if (test) return { valid: true };
@@ -248,7 +248,7 @@ export async function receive(
     return { queued: !!inserted.length };
   }
   const [w] = await q<{ id: string; graph: Graph }>(
-    sql`SELECT id,graph FROM "Workflow" WHERE digest=${d} AND kind='Webhook' AND (state='Active' OR ${test})`,
+    sql`SELECT id,graph FROM "Workflow" WHERE org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND digest=${d} AND kind='Webhook' AND (state='Active' OR ${test})`,
   );
   if (!w) throw new Problem("Webhook unavailable.", 403);
   await limit(q, "flow:" + w.id, 120);
@@ -377,18 +377,18 @@ export async function tick(db: Database, provider = http) {
   await db.query(sql`INSERT INTO "FlowRun"(org,flow,event,graph,actor,payload)
 SELECT w.org,w.id,'due:'||f.task||':'||t.due||':'||f.time,w.graph,w.actor,jsonb_build_object('contact',f.contact,'task',f.task,'due',t.due||' '||f.time)
 FROM "Workflow" w JOIN "FollowUp" f ON f.org=w.org JOIN "Task" t ON t.org=f.org AND f.task=t.id JOIN "BusinessProfile" b ON b.org=w.org
-WHERE w.state='Active' AND w.kind='Follow-up due' AND NOT t.done AND NOT f.cancelled AND ((nullif(t.due,'')||' '||f.time)::timestamp AT TIME ZONE (b.data->>'zone')) BETWEEN w.started AND now() ON CONFLICT DO NOTHING RETURNING id`);
+WHERE w.org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND w.state='Active' AND w.kind='Follow-up due' AND NOT t.done AND NOT f.cancelled AND ((nullif(t.due,'')||' '||f.time)::timestamp AT TIME ZONE (b.data->>'zone')) BETWEEN w.started AND now() ON CONFLICT DO NOTHING RETURNING id`);
   await db.query(sql`INSERT INTO "FlowRun"(org,flow,event,graph,actor,payload)
 SELECT w.org,w.id,'scheduled:'||(w.graph->>'at')||coalesce(c.id,''),w.graph,w.actor,jsonb_build_object('contact',c.id)
 FROM "Workflow" w LEFT JOIN "Contact" c ON c.org=w.org AND NOT c.archived AND w.graph->'nodes' @> '[{"type":"Condition","field":"inactive days"}]'
-WHERE w.state='Active' AND w.kind='Scheduled' AND (w.graph->>'at')::timestamptz<=now()
+WHERE w.org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND w.state='Active' AND w.kind='Scheduled' AND (w.graph->>'at')::timestamptz<=now()
 AND (c.id IS NOT NULL OR NOT w.graph->'nodes' @> '[{"type":"Condition","field":"inactive days"}]')
 AND NOT EXISTS(SELECT 1 FROM "FlowRun" r WHERE r.flow=w.id AND r.event LIKE 'scheduled:'||(w.graph->>'at')||'%')
 ON CONFLICT DO NOTHING RETURNING id`);
   for (let i = 0; i < 60; i++) {
     const worked = await db.transaction(async (q) => {
       const [j] = await q<Job>(
-        sql`SELECT r.* FROM "FlowRun" r JOIN "Workflow" w ON w.id=r.flow AND w.org=r.org WHERE w.state='Active' AND r.state='Queued' AND r.due<=now() ORDER BY r.due LIMIT 1 FOR UPDATE SKIP LOCKED`,
+        sql`SELECT r.* FROM "FlowRun" r JOIN "Workflow" w ON w.id=r.flow AND w.org=r.org WHERE w.org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND w.state='Active' AND r.state='Queued' AND r.due<=now() ORDER BY r.due LIMIT 1 FOR UPDATE SKIP LOCKED`,
       );
       if (!j) return false;
       await q(sql`SELECT set_config('relay.processing','on',true)`);

@@ -171,6 +171,16 @@ function get(path, body, origin = "https://relay.example", revision) {
   a.equal((await get("/dashboard?workspace=unauthorized")).status, 404);
   const { sql } = require("../.test-build/db");
   const [{ uid, org }] = await db.query(sql`SELECT uid,org FROM "Membership"`);
+  const settings = await call("settings", {org, kind:"read"});
+  a.equal(settings.status,200);
+  const account=JSON.parse(settings.text);
+  a.equal(account.lab,false);
+  a.equal(account.factor,false);
+  a.equal(account.sessions.filter(s=>s.current).length,1);
+  a.equal((await call("settings",{org,kind:"lab",confirm:true})).status,403);
+  a.equal((await call("settings",{org:crypto.randomUUID(),kind:"read"})).status,403);
+  a.equal((await get("/api/v1/tasks")).status,401);
+  console.log("PASS production settings, API authentication and lab isolation");
   const connector = await call("n8n", { org, change: {kind:"local",route:"support"} });
   a.equal(connector.status,200);
   a.equal(JSON.parse(connector.text).live,false);

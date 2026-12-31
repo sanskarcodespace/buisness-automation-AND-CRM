@@ -150,7 +150,7 @@ export async function live(db: Database, raw: unknown) {
     })
     .parse(raw);
   const [exists] = await db.query(
-    sql`SELECT id FROM "Chatbot" WHERE id=${bot} AND published IS NOT NULL`,
+    sql`SELECT id FROM "Chatbot" WHERE id=${bot} AND org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND published IS NOT NULL`,
   );
   if (!exists) throw new Problem("Assistant offline.", 404);
   await limit(db.query, "widget:" + bot, 6000);
@@ -158,7 +158,7 @@ export async function live(db: Database, raw: unknown) {
     hash = createHash("sha256").update(key).digest("hex");
   return db.transaction(async (q) => {
     const [row] = await q<{ org: string; published: Config }>(
-      sql`SELECT org,published FROM "Chatbot" WHERE id=${bot} AND published IS NOT NULL FOR SHARE`,
+      sql`SELECT org,published FROM "Chatbot" WHERE id=${bot} AND org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND published IS NOT NULL FOR SHARE`,
     );
     if (!row) throw new Problem("Assistant offline.", 404);
     const { org, published: c } = row;

@@ -58,7 +58,7 @@ function readNotes(q: Query, uid: string, org: string) {
     seen: boolean;
     stamp: string;
   }>(
-    sql`SELECT key,body,seen,to_char(created,'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS stamp FROM "Notification" WHERE org=${org} AND uid=${uid} ORDER BY created DESC,key`,
+    sql`SELECT key,body,seen,to_char(created,'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS stamp FROM "Notification" WHERE org=${org} AND uid=${uid} AND NOT archived AND release<=now() ORDER BY created DESC,key`,
   );
 }
 
@@ -174,7 +174,7 @@ export async function mutate(
       );
     else if (c.kind === "read")
       await q(
-        sql`UPDATE "Notification" SET seen=${c.seen} WHERE uid=${uid} AND org=${org} AND (${c.key ?? null}::text IS NULL OR key=${c.key ?? null}) RETURNING key`,
+        sql`UPDATE "Notification" SET seen=${c.seen} WHERE NOT archived AND release<=now() AND uid=${uid} AND org=${org} AND (${c.key ?? null}::text IS NULL OR key=${c.key ?? null}) RETURNING key`,
       );
     else if (c.kind !== "refresh") {
       const role = await authorize(q, uid, org, "reply","Tasks");
@@ -246,7 +246,7 @@ export async function mutate(
             q,
             t.assignee,
             org,
-            randomUUID(),
+            "assigned:"+randomUUID(),
             "Assigned to you · " + t.title,
             "Assignments",
           );
@@ -256,7 +256,7 @@ export async function mutate(
               q,
               person,
               org,
-              randomUUID(),
+              "completed:"+randomUUID(),
               "Completed · " + t.title,
               "Completions",
             );

@@ -269,6 +269,14 @@ export function AstraPanel({
   const [q, set] = useState("");
   async function respond(q: string) {
     const t = q.toLowerCase();
+    if(b.uid!=="demo"&&/setting|password|security|authenticator|api key|branding|पासवर्ड|सेटिंग|सुरक्षा|सूचना|notification preference|2fa/.test(t)){
+      const admin=["OWNER","ADMIN"].includes(b.role)
+      const section=/password|security|authenticator|पासवर्ड|सुरक्षा|2fa/.test(t)?"Security":/notification|सूचना/.test(t)?"Notifications":/api key/.test(t)?"Developer":/branding/.test(t)?"Business":"Personal"
+      const blocked=["Developer","Business"].includes(section)&&(!admin||b.profile.restricted?.includes(section==="Developer"?"Integrations":"Preferences"))
+      const hindi=/[ऀ-ॿ]/.test(t)||b.profile.locale==="Hindi",mix=/kaise|kaha|kya|karo|badal|karu/.test(t)||b.profile.locale==="Hinglish"
+      const tip=blocked?hindi?"अपने एडमिन से संपर्क करें।":mix?"Admin se sampark karein.":"Ask a workspace administrator for access.":hindi?"सेटिंग में "+section+" खोलें और बदलाव की पुष्टि करें।":mix?"Settings mein "+section+" kholen aur change confirm karein.":"Open Settings → "+section+" and confirm your changes there."
+      ask([q,tip]);set("");return
+    }
     if(b.uid!=="demo"&&/team|members|available|workload|busy|काम|व्यस्त|सदस्य|टीम|उपलब्ध|खाली|kaam/.test(t)){
       set("")
       try{

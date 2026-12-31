@@ -54,10 +54,10 @@ export function Checklist({
   );
 }
 export function Metrics({
-  stats,
+  stats,currency,
   detail,
 }: {
-  stats: Analysis;
+  stats: Analysis;currency?:string;
   detail: (i: number) => void;
 }) {
   return (
@@ -86,7 +86,7 @@ export function Metrics({
             <span>{label}</span>
             <strong>
               {i === 7
-                ? money(n)
+                ? money(n,currency)
                 : n.toLocaleString("en-IN") +
                   (i === 4 ? "%" : i === 5 ? "s" : "")}
             </strong>

@@ -140,7 +140,7 @@ export async function team(
     if (kind === "accept") {
       const target = id.parse(a.target);
       const [accepted] = await q<{ role: string }>(
-        sql`UPDATE "Invitation" SET accepted=now() WHERE org=${target} AND email=(SELECT email FROM "User" WHERE id=${uid} AND verified IS NOT NULL) AND role<>'OWNER' AND accepted IS NULL AND revoked IS NULL AND expires>now() RETURNING role::text role`,
+        sql`UPDATE "Invitation" SET accepted=now() WHERE org=${target} AND org IN (SELECT id FROM "Organisation" WHERE NOT archived) AND email=(SELECT email FROM "User" WHERE id=${uid} AND verified IS NOT NULL) AND role<>'OWNER' AND accepted IS NULL AND revoked IS NULL AND expires>now() RETURNING role::text role`,
       );
       check(accepted, "Invitation unavailable.");
       check(
