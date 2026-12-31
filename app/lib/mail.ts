@@ -1,3 +1,4 @@
+import {log} from "./auth"
 import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
 import { sql, type Database, type Query } from "./db";
@@ -148,7 +149,7 @@ export async function mail(
     return {};
   }
   return db.transaction(async (tx) => {
-    const current = await authorize(tx, uid, org, "reply");
+    const current = await authorize(tx, uid, org, "reply","Inbox");
     if (current !== role) throw hidden();
     if (kind === "snippet") {
       const title = z.string().trim().min(1).max(60).parse(a.title);
@@ -170,13 +171,14 @@ export async function mail(
     if (!t) throw hidden();
     if (kind === "assign") {
       const assignee = id.nullable().parse(a.assignee);
+      await log(tx,uid,"assignment.inbox · "+key+" → "+(assignee||"unassigned"),org)
       if (agent && (t.assignee !== null || assignee !== uid))
         throw new Problem("Only a manager can reassign conversations.", 403);
       if (
         assignee &&
         !(
           await tx(
-            sql`SELECT uid FROM "Membership" WHERE org=${org} AND uid=${assignee} AND role<>'VIEWER'`,
+            sql`SELECT uid FROM "Membership" WHERE org=${org} AND uid=${assignee} AND active AND NOT ('Inbox'=ANY(denied)) AND role<>'VIEWER'`,
           )
         ).length
       )

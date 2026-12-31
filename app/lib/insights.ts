@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
-import { readFile } from "node:fs/promises";
+
 import { sql, type Database, type Query } from "./db";
 import { authorize } from "./workspace";
 import { Problem } from "./auth";
@@ -20,44 +19,19 @@ import {
 import type { Line } from "./bot-model";
 import type { Receipt } from "./campaign-model";
 
-// A running embedded development server retains its connection through hot reloads.
-let ready: Promise<void> | undefined;
-export async function ensureReports(db: Database) {
-  if (process.env.NODE_ENV !== "development" || process.env.DATABASE_URL)
-    return;
-  return (ready ??= db
-    .transaction(async (q) => {
-      const name = "202612310002_reports";
-      if (
-        (await q(sql`SELECT name FROM "_relay_versions" WHERE name=${name}`))
-          .length
-      )
-        return;
-      const ddl = await readFile(
-        "prisma/migrations/" + name + "/migration.sql",
-        "utf8",
-      );
-      for (const statement of ddl.split(/;\n(?=CREATE|ALTER)/))
-        await q(Prisma.raw(statement));
-      await q(
-        sql`INSERT INTO "_relay_versions" VALUES (${name}) RETURNING name`,
-      );
-    })
-    .catch((e) => {
-      ready = undefined;
-      throw e;
-    }));
-}
 async function facts(q: Query, org: string, zone: string) {
   const list: Fact[] = [];
   const names = new Map(
     (
-      await q<{ uid: string; name: string }>(
-        sql`SELECT m.uid,o.data->>'fullName' as name FROM "Membership" m LEFT JOIN "Onboarding" o ON m.uid=o.uid WHERE m.org=${org}`,
+      await q<{ uid: string; name: string; squad: string }>(
+        sql`SELECT m.uid,m.squad,coalesce(nullif(m.alias,''),o.data->>'fullName') as name FROM "Membership" m LEFT JOIN "Onboarding" o ON m.uid=o.uid WHERE m.org=${org}`,
       )
-    ).map((x) => [x.uid, x.name + " · " + x.uid.slice(0, 6)]),
+    ).map((x) => [
+      x.uid,
+      { name: x.name + " · " + x.uid.slice(0, 6), team: x.squad },
+    ]),
   );
-  const agent = (id: string) => names.get(id) || "Unassigned";
+  const agent = (id: string) => names.get(id)?.name || "Unassigned";
   for (const r of await q<{
     id: string;
     label: string;
@@ -66,10 +40,11 @@ async function facts(q: Query, org: string, zone: string) {
     source: string;
     stage: string;
     score: number;
+    open: boolean;
     qualified: boolean;
     converted: boolean;
   }>(
-    sql`SELECT id,data->>'name' label,created AT TIME ZONE 'UTC' AS at,owner,data->>'source' source,"stageName" stage,score,qualified,(wins>0 OR stage='won') converted FROM "CrmRows" WHERE org=${org} AND NOT archived`,
+    sql`SELECT id,data->>'name' label,created AT TIME ZONE 'UTC' AS at,owner,data->>'source' source,"stageName" stage,score,qualified,stage NOT IN ('won','lost') AS open,(wins>0 OR stage='won') converted FROM "CrmRows" WHERE org=${org} AND NOT archived`,
   )) {
     list.push({
       kind: "Lead",
@@ -77,10 +52,16 @@ async function facts(q: Query, org: string, zone: string) {
       label: r.label,
       at: r.at,
       Agent: agent(r.owner),
+      Team: names.get(r.owner)?.team,
       Source: r.source,
       Stage: r.stage,
       Score: r.score >= 75 ? "Hot" : r.score >= 40 ? "Warm" : "Cold",
-      values: { Leads: 1, Qualified: +r.qualified, Converted: +r.converted },
+      values: {
+        ...(r.open ? { "Open workload": 1 } : {}),
+        Leads: 1,
+        Qualified: +r.qualified,
+        Converted: +r.converted,
+      },
     });
   }
   for (const r of await q<{
@@ -117,8 +98,27 @@ async function facts(q: Query, org: string, zone: string) {
       at: r.at,
       Stage: r.title,
       Agent: agent(r.owner),
+      Team: names.get(r.owner)?.team,
       Source: r.source,
       values,
+    });
+  }
+  for (const t of await q<{
+    id: string;
+    title: string;
+    at: string;
+    assignee: string;
+  }>(
+    sql`SELECT t.id,t.title,t.created AT TIME ZONE 'UTC' AS at,t.assignee FROM "Task" t WHERE t.org=${org} AND NOT t.done AND NOT EXISTS(SELECT 1 FROM "FollowUp" f WHERE f.org=t.org AND f.task=t.id AND f.cancelled)`,
+  )) {
+    list.push({
+      kind: "Task",
+      id: t.id,
+      label: t.title,
+      at: t.at,
+      Agent: agent(t.assignee),
+      Team: names.get(t.assignee)?.team,
+      values: { "Open workload": 1 },
     });
   }
   for (const t of await q<{
@@ -142,7 +142,9 @@ async function facts(q: Query, org: string, zone: string) {
       hand =
         t.escalated || t.state !== "Bot" || rest.some((m) => m.role === "Team");
     const values: Fact["values"] = {
+      ...(t.status !== "Resolved" ? { "Open workload": 1 } : {}),
       Conversations: 1,
+      "Resolution %": +(t.status === "Resolved"),
       "Handoff %": +hand,
       "Automated resolution %": +(!hand && t.status === "Resolved" && !!reply),
       Unanswered: +(t.messages.at(-1)?.role === "Visitor"),
@@ -162,6 +164,7 @@ async function facts(q: Query, org: string, zone: string) {
       id: t.id,
       visitor: t.contact || t.id,
       Agent: agent(t.assignee),
+      Team: names.get(t.assignee)?.team,
       Channel: "Website",
       label: "Website · " + t.status,
       values,
@@ -260,9 +263,15 @@ async function zoneOf(q: Query, org: string) {
 }
 export async function insights(db: Database, uid: string, input: unknown) {
   const { org, kind, id, name, config: c, known } = request.parse(input);
-  await ensureReports(db);
+
   return db.transaction(async (q) => {
-    await authorize(q, uid, org, "assign");
+    await authorize(
+      q,
+      uid,
+      org,
+      "assign",
+      ["read", "fixture"].includes(kind) ? undefined : "Reports",
+    );
     const zone = await zoneOf(q, org);
     if (kind === "fixture") {
       if (process.env.NODE_ENV !== "development")
@@ -332,10 +341,9 @@ async function generate(
   );
 }
 export async function reportTick(db: Database) {
-  await ensureReports(db);
   await db.transaction(async (q) => {
     const [r] = await q<{ org: string; uid: string; id: string }>(
-      sql`SELECT r.org,r.uid,r.id FROM "InsightReport" r JOIN "Membership" m USING(org,uid) WHERE due<=now() AND m.role IN ('OWNER','ADMIN','MANAGER') ORDER BY due LIMIT 1 FOR UPDATE OF r SKIP LOCKED`,
+      sql`SELECT r.org,r.uid,r.id FROM "InsightReport" r JOIN "Membership" m USING(org,uid) WHERE m.active AND NOT ('Reports'=ANY(m.denied)) AND due<=now() AND m.role IN ('OWNER','ADMIN','MANAGER') ORDER BY due LIMIT 1 FOR UPDATE OF r SKIP LOCKED`,
     );
     if (r) await generate(q, r.org, r.uid, r.id, await zoneOf(q, r.org));
   });

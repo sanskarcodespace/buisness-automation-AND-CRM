@@ -14,10 +14,10 @@ export async function authorize(
   q: Query,
   uid: string,
   org: string,
-  action: keyof typeof permissions,
+  action: keyof typeof permissions, area?:import("./team-model").Area,
 ) {
   const [m] = await q<{ role: Role }>(
-    sql`SELECT role::text AS role FROM "Membership" WHERE uid=${uid} AND org=${org}`,
+    sql`SELECT role::text AS role FROM "Membership" WHERE uid=${uid} AND org=${org} AND active AND NOT (coalesce(${area??null}::text,'')=ANY(denied))`,
   );
   if (!m || !permissions[action].includes(m.role))
     throw new Problem("Workspace access denied.", 403);
@@ -92,7 +92,7 @@ export async function save(
 }
 export async function dashboard(q: Query, uid: string, requested?: string) {
   const list = await q<{ id: string; name: string; slug: string }>(
-    sql`SELECT o.id,o.name,o.slug FROM "Organisation" o JOIN "Membership" m ON o.id=m.org WHERE m.uid=${uid} ORDER BY o.created`,
+    sql`SELECT o.id,o.name,o.slug FROM "Organisation" o JOIN "Membership" m ON o.id=m.org WHERE m.uid=${uid} AND m.active ORDER BY o.created`,
   );
   const org = requested ?? list[0]?.id;
   if (!org) throw new Problem("No workspace membership.", 403);

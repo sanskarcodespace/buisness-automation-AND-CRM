@@ -181,10 +181,12 @@ export default function Insights({
   org,
   zone,
   reportsPage,
+  performance=false,
 }: {
   org: string;
   zone: string;
   reportsPage: boolean;
+  performance?:boolean;
 }) {
   const [remove, confirmRemoval] = useState("");
   const [data, setData] = useState<Data>(),
@@ -192,7 +194,7 @@ export default function Insights({
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(""),
     [fixture, setFixture] = useState<Fact[]>(),
-    [c, set] = useState(() => defaults(localDay(zone))),
+    [c, set] = useState<Settings>(() => performance?{...defaults(localDay(zone)),dimension:"Agent",metrics:["Leads","Converted","Conversion %","First reply min","Resolution %","Open workload"]}:defaults(localDay(zone))),
     [name, setName] = useState("Monthly performance"),
     [id, setId] = useState(""),
     [metric, pick] = useState(""),
@@ -905,7 +907,7 @@ export default function Insights({
               probability. Agent is the current owner or assignee.
             </p>
             <p>
-              Website chats start at the first timestamped visitor message.
+              Open workload counts still-open leads, tasks and chats started in the selected period. Website chats start at the first timestamped visitor message.
               Visitors use linked contact or thread. Handoffs use observed
               escalation or team replies. Unanswered means the visitor spoke
               last. Gaps count current fallback matches. Resolution times and

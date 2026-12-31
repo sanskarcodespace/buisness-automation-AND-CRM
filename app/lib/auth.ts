@@ -28,7 +28,7 @@ const derive = (p: string, salt: string) =>
       (err, key) => (err ? reject(err) : resolve(key)),
     ),
   );
-async function hash(p: string) {
+export async function hash(p: string) {
   const salt = secret();
   return salt + ":" + (await derive(password.parse(p), salt)).toString("hex");
 }

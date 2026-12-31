@@ -73,11 +73,42 @@ export async function embedded(test = false): Promise<Database> {
 const globalDb = globalThis as typeof globalThis & {
   relayDB?: Promise<Database>;
 };
-export function database() {
-  return (globalDb.relayDB ??= (
+export async function database() {
+  const db = await (globalDb.relayDB ??= (
     process.env.DATABASE_URL ? Promise.resolve(postgres()) : embedded()
   ).catch((err) => {
     delete globalDb.relayDB;
     throw err;
   }));
+  await ensureReports(db);
+  return db;
+}
+// A running embedded development server retains its connection through hot reloads.
+let ready: Promise<void> | undefined;
+export async function ensureReports(db: Database) {
+  if (process.env.NODE_ENV !== "development" || process.env.DATABASE_URL)
+    return;
+  return (ready ??= db
+    .transaction(async (q) => {
+      for (const name of ["202612310002_reports", "202612310003_team"]) {
+        if (
+          (await q(sql`SELECT name FROM "_relay_versions" WHERE name=${name}`))
+            .length
+        )
+          continue;
+        const ddl = await readFile(
+          "prisma/migrations/" + name + "/migration.sql",
+          "utf8",
+        );
+        for (const statement of ddl.split(/;\n(?=CREATE|ALTER)/))
+          await q(Prisma.raw(statement));
+        await q(
+          sql`INSERT INTO "_relay_versions" VALUES (${name}) RETURNING name`,
+        );
+      }
+    })
+    .catch((e) => {
+      ready = undefined;
+      throw e;
+    }));
 }

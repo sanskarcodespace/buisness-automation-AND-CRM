@@ -1,0 +1,92 @@
+.team11 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding-bottom: 70px;
+}
+.team11 .tbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+}
+.team11 .tbar h2 {
+  margin-right: auto;
+  font-size: 18px;
+}
+.team11 .tbar button[aria-pressed="true"] {
+  background: var(--wash);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.team11 :is(textarea, input, select, .dbtn) {
+  min-width: 0;
+  max-width: 100%;
+}
+.team11 textarea {
+  width: 100%;
+  margin-top: 14px;
+}
+.team11 label {
+  font-size: 13px;
+}
+.team11 label :is(select, input:not([type="checkbox"])) {
+  display: block;
+  margin-top: 6px;
+}
+.team11 :is(.tperson, article) {
+  border-top: 1px solid var(--edge);
+  padding: 14px 0;
+  overflow-wrap: anywhere;
+}
+.team11 .tperson {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1.4fr 72px;
+  align-items: center;
+  gap: 12px;
+}
+.team11 .tperson:first-child {
+  border: 0;
+}
+.team11 :is(article, .tperson) > div small,
+.team11 article small {
+  display: block;
+  color: var(--sub);
+  margin: 4px 0;
+}
+.team11 .tmatrix {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  margin: 18px 0;
+}
+.team11 .treplies {
+  padding-left: 18px;
+  border-left: 2px solid var(--edge);
+}
+.team11 article p {
+  white-space: pre-wrap;
+}
+.team11 article b,
+.team11 [role="status"] {
+  color: var(--accent);
+}
+.team11 [role="alert"] {
+  color: #c44c36;
+}
+.team11 code {
+  user-select: all;
+  display: block;
+}
+@media (max-width: 720px) {
+  .team11 .tperson {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .team11 .tbar > * {
+    max-width: 100%;
+  }
+  .team11 .dbtn {
+    min-height: 42px;
+  }
+}

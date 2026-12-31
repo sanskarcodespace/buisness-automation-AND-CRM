@@ -1,3 +1,4 @@
+import { team } from "../../../lib/team";
 import { insights } from "../../../lib/insights";
 import { campaigns } from "../../../lib/campaigns";
 import { settings } from "../../../lib/n8n";
@@ -101,6 +102,7 @@ export async function POST(
         "board",
         "notifications",
         "crm",
+        "team",
         "insights",
         "campaigns",
         "n8n",
@@ -115,6 +117,15 @@ export async function POST(
         await q(sql`DELETE FROM "Session" WHERE uid=${u.uid} RETURNING uid`);
         await sessionCookie(null);
         return reply({ next: "/login" });
+      }
+      if(action==="team"){
+        if(!u.done)throw new Problem("Complete onboarding first.",403)
+        await limit(q,"team:"+u.uid,1200)
+        if(body.kind==="qa"){
+          if(process.env.NODE_ENV!=="development"||!["localhost","127.0.0.1"].includes(req.nextUrl.hostname))throw new Problem("Unavailable",403)
+          await limit(q,"team-lab:"+u.uid,4)
+        }
+        return reply(await team(db,u.uid,body))
       }
       if (action === "notifications") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);

@@ -268,6 +268,16 @@ export function AstraPanel({
   const [q, set] = useState("");
   async function respond(q: string) {
     const t = q.toLowerCase();
+    if(b.uid!=="demo"&&/team|members|available|workload|busy|काम|व्यस्त|सदस्य|टीम|उपलब्ध|खाली|kaam/.test(t)){
+      set("")
+      try{
+        const response=await fetch("/api/identity/team",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({org:b.org,kind:"read"})})
+        if(!response.ok)throw Error()
+        const {answerTeam}=await import("../lib/team-model")
+        ask([q,answerTeam(t,(await response.json()).members,["OWNER","ADMIN","MANAGER"].includes(b.role))])
+      }catch{ask([q,"Team unavailable. Please retry."])}
+      return
+    }
     if (
       b.uid !== "demo" &&
       /lead|follow.?up|deal|closing|revenue|customer|interested|property/.test(

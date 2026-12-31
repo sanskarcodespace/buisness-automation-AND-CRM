@@ -138,7 +138,7 @@ export async function campaigns(db: Database, uid: string, raw: unknown) {
   const a = action.parse(raw),
     { org, kind: k, id, config: c } = a;
   return db.transaction(async (q) => {
-    await authorize(q, uid, org, "assign");
+    await authorize(q, uid, org, "assign",k==="read"?undefined:"Campaigns");
     if (k === "read")
       await q(sql`SELECT id FROM "Organisation" WHERE id=${org} FOR SHARE`);
     if (k !== "read") {
@@ -300,7 +300,7 @@ export async function campaigns(db: Database, uid: string, raw: unknown) {
 
 async function execute(q: Query, j: Job) {
   const { org, id, config: c, cycle, step } = j;
-  await authorize(q, j.actor, org, "assign");
+  await authorize(q, j.actor, org, "assign","Campaigns");
   validate(c);
   const hour = Number(
     new Intl.DateTimeFormat("en-GB", {

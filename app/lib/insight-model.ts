@@ -16,6 +16,8 @@ export const groups = {
   ],
   Inbox: [
     "Conversations",
+    "Resolution %",
+    "Open workload",
     "Visitors",
     "Automated resolution %",
     "Handoff %",
@@ -49,6 +51,7 @@ export const groups = {
 export const dimensions = [
   "Day",
   "Agent",
+  "Team",
   "Source",
   "Stage",
   "Score",
@@ -87,7 +90,7 @@ export const config = z
     metrics: z
       .array(z.string().refine((m) => Object.values(groups).flat().includes(m)))
       .min(1)
-      .max(36),
+      .max(Object.values(groups).flat().length),
     filter: z.partialRecord(z.enum(filters), z.string().max(300)),
     cost: z.number().min(0).max(1e7),
     minutes: z.number().min(0).max(1440),
@@ -145,6 +148,7 @@ export function select(rows: Fact[], c: Settings, day: string) {
   const { previous, start, end } = bounds(c, day);
   const all = rows.filter(
     (r) =>
+      (r.kind !== "Task" || c.metrics.includes("Open workload")) &&
       mode(r) === c.mode &&
       r.Day! >= previous &&
       r.Day! <= end &&

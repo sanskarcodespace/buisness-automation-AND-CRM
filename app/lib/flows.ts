@@ -124,7 +124,7 @@ export async function workflows(
   const org = z.uuid().parse(workspace),
     a = z.record(z.string(), z.unknown()).parse(raw),
     q = db.query;
-  await authorize(q, uid, org, "manage");
+  await authorize(q, uid, org, "manage",["list","runs","sync"].includes(String(a.kind))?undefined:"Workflows");
   if (a.kind === "runs" || a.kind === "list" || a.kind === "sync") {
     const runs = await q<Run>(
       sql`SELECT id,flow,state,logs,created,due FROM "FlowRun" WHERE org=${org} ORDER BY created DESC LIMIT 80`,
@@ -270,7 +270,7 @@ export async function receive(
 
 async function execute(q: Query, j: Job, provider: Provider) {
   const { org, actor, graph: g, payload: p } = j;
-  await authorize(q, actor, org, "manage");
+  await authorize(q, actor, org, "manage","Workflows");
   const n = g.nodes.find((x) => x.id === j.step)!;
   // Exercise the real rollback and retry path without contacting a provider.
   if (
@@ -279,6 +279,8 @@ async function execute(q: Query, j: Job, provider: Provider) {
     !j.logs.includes("Failed · QA transient failure")
   )
     throw new Problem("QA transient failure");
+  if(n.type==="Create task")await authorize(q,actor,org,"reply","Tasks")
+  if(n.type==="n8n")await authorize(q,actor,org,"manage","Integrations")
   const member = n.member || actor;
   await authorize(q, member, org, "read");
   const [c] = p.contact

@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { sql, type Query, type Database } from "./db";
 import { authorize, dashboard } from "./workspace";
-import { Problem } from "./auth";
+import { Problem,log } from "./auth";
 import {
   types,
   layout,
@@ -65,6 +65,8 @@ function readNotes(q: Query, uid: string, org: string) {
 export async function notifications(q: Query, uid: string, workspace: unknown) {
   const org = z.uuid().parse(workspace);
   await authorize(q, uid, org, "read");
+  const active=await q(sql`UPDATE "Membership" SET visited=now() WHERE org=${org} AND uid=${uid} AND active AND (visited IS NULL OR visited<now()-interval '5 minutes') RETURNING uid`)
+  if(active.length)await log(q,uid,"member.active",org)
   return readNotes(q, uid, org);
 }
 
@@ -73,7 +75,7 @@ export async function board(q: Query, uid: string, requested?: string) {
   const { org, profile } = base;
   const today = localDay(profile.zone);
   const members = await q<{ uid: string; name: string; canReply?: boolean }>(
-    sql`SELECT m.uid,(m.role<>'VIEWER') AS "canReply",coalesce(nullif(o.data->>'fullName',''),u.email) as name FROM "Membership" m JOIN "User" u ON m.uid=u.id LEFT JOIN "Onboarding" o ON o.uid=m.uid WHERE m.org=${org} ORDER BY name`,
+    sql`SELECT m.uid,(m.role<>'VIEWER') AS "canReply",coalesce(nullif(m.alias,''),nullif(o.data->>'fullName',''),u.email) as name FROM "Membership" m JOIN "User" u ON m.uid=u.id LEFT JOIN "Onboarding" o ON o.uid=m.uid WHERE m.org=${org} AND m.active ORDER BY name`,
   );
   const tasks = await q<Task>(
     sql`SELECT t.id,t.title,t.description,t.assignee,t.due,t.priority,t.done,t.version,t.contact,f.time FROM "Task" t LEFT JOIN "FollowUp" f ON f.org=t.org AND f.task=t.id WHERE t.org=${org} AND NOT coalesce(f.cancelled,false) AND (t.contact IS NULL OR ${base.role !== "AGENT"} OR t.assignee=${uid}) ORDER BY t.done,nullif(t.due,''),f.time,t.created DESC`,
@@ -161,6 +163,7 @@ export async function mutate(
     c = change.parse(input);
   return db.transaction(async (q) => {
     await authorize(q, uid, org, "read");
+    if (c.kind==="layout"||c.kind==="alerts")await authorize(q,uid,org,"read","Preferences");
     if (c.kind === "layout")
       await q(
         sql`INSERT INTO "DashboardPreference"(org,uid,data) VALUES(${org},${uid},${JSON.stringify(c.layout)}::jsonb) ON CONFLICT(uid,org) DO UPDATE SET data=excluded.data RETURNING uid`,
@@ -174,7 +177,7 @@ export async function mutate(
         sql`UPDATE "Notification" SET seen=${c.seen} WHERE uid=${uid} AND org=${org} AND (${c.key ?? null}::text IS NULL OR key=${c.key ?? null}) RETURNING key`,
       );
     else if (c.kind !== "refresh") {
-      const role = await authorize(q, uid, org, "reply");
+      const role = await authorize(q, uid, org, "reply","Tasks");
       const id = c.kind === "create" ? randomUUID() : c.id;
       const [old] = await q<Task>(
         sql`SELECT * FROM "Task" WHERE org=${org} AND id=${id} FOR UPDATE`,
@@ -237,6 +240,7 @@ export async function mutate(
           await q(
             sql`UPDATE "Task" SET title=${t.title},description=${t.description},due=${t.due},priority=${t.priority},assignee=${t.assignee},done=${t.done},version=version+1 WHERE id=${id} AND org=${org} RETURNING id`,
           );
+        if(old?.assignee!==t.assignee)await log(q,uid,"assignment.task · "+id+" → "+t.assignee,org)
         if (old?.assignee !== t.assignee)
           await notify(
             q,

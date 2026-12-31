@@ -63,6 +63,7 @@ import { PipelineSummary, SalesSummary } from "./desk/sales-summary";
 const Connections = dynamic(() => import("./flows/connections"), {
   ssr: false,
 });
+const Team = dynamic(()=>import("./team"),{loading:()=> <p className="dskeleton">Loading team…</p>});
 const Insights = dynamic(()=>import("./insights"),{loading:()=> <p className="dskeleton">Loading insights…</p>});
 const Campaigns = dynamic(()=>import("./campaigns"),{loading:()=> <p className="dskeleton">Loading campaigns…</p>});
 const Flows = dynamic(() => import("./flows"), {
@@ -248,6 +249,7 @@ export function Shell({
           body: JSON.stringify({ org: b.org }),
           signal: control.signal,
         });
+        if(res.status===403){location.replace("/dashboard");return}
         if (!res.ok) return;
         const { notes } = await res.json();
         if (control.signal.aborted || revision !== boardRevision.current)
@@ -312,7 +314,7 @@ export function Shell({
       return;
     }
     target("");
-    if (page === "Unified Inbox" && !demo) void send({ kind: "refresh" });
+    if ((page === "Unified Inbox" || page==="Team Members") && !demo) void send({ kind: "refresh" });
     jumpTo("");
     setPage(name);
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -827,6 +829,8 @@ export function Shell({
                 </button>
               )}
             </div>
+          ) : page==="Team Members"&&!demo?(
+            <Team key={b.org} b={b}/>
           ) : page === "Tasks" ? (
             <Tasks {...actions} />
           ) : page === "Calendar" ? (

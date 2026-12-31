@@ -28,6 +28,7 @@ export async function studio(
         : a.kind === "list"
           ? "read"
           : "assign",
+      ["list","read","threads","search","test"].includes(String(a.kind))?undefined:["reply","resume"].includes(String(a.kind))?"Inbox":"Studio",
     );
   const role = await permit(q);
   if (a.kind === "list") {

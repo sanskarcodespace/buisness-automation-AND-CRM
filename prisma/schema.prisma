@@ -66,6 +66,8 @@ model PasswordReset {
 }
 
 model Organisation {
+  rotation Int @default(0)
+  units Json @default("[]")
   campaigns Campaign[]
   campaignAssets CampaignAsset[]
   n8n N8nConnection?
@@ -103,6 +105,15 @@ model Organisation {
 }
 
 model Membership {
+  active Boolean @default(true)
+  available Boolean @default(true)
+  alias String @default("")
+  department String @default("")
+  squad String @default("")
+  denied String[] @default([])
+  visited DateTime? @db.Timestamptz(6)
+  posts TeamPost[]
+  @@index([org,active,available], map:"Membership_routing")
   reports InsightReport[]
   crmContacts Contact[]
   crmDeals    Deal[]
@@ -139,6 +150,7 @@ model Onboarding {
 }
 
 model Invitation {
+  revoked DateTime? @db.Timestamptz(6)
   hash      String       @id
   org       String
   workspace Organisation @relation(fields: [org], references: [id], onDelete: Cascade)
@@ -632,4 +644,19 @@ model InsightReport {
  snapshot Json?
  @@index([org,uid],map:"InsightReport_owner")
  @@index([due],map:"InsightReport_due")
+}
+
+model TeamPost {
+ id String @id
+ org String
+ uid String
+ parent String?
+ body String
+ mentions String[] @default([])
+ created DateTime @default(now()) @db.Timestamptz(6)
+ author Membership @relation(fields:[uid,org],references:[uid,org],onDelete:Cascade,onUpdate:NoAction)
+ root TeamPost? @relation("Replies",fields:[org,parent],references:[org,id],onDelete:Cascade,onUpdate:NoAction)
+ replies TeamPost[] @relation("Replies")
+ @@unique([org,id])
+ @@index([org,created],map:"TeamPost_recent")
 }

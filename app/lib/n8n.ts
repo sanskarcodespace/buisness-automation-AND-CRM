@@ -325,7 +325,7 @@ export async function settings(
         target: z.uuid().nullable().optional(),
       })
       .parse(raw);
-  await authorize(q, uid, org, "manage");
+  await authorize(q, uid, org, "manage",a.kind==="read"?undefined:"Integrations");
   await q(
     sql`INSERT INTO "N8nConnection"(org) VALUES(${org}) ON CONFLICT DO NOTHING RETURNING org`,
   );

@@ -1,3 +1,4 @@
+import {log} from "./auth"
 import { randomUUID as uuid } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -76,7 +77,7 @@ export async function crm(
       cursor: number;
     }>(sql`SELECT * FROM "CrmConfig" WHERE org=${org} FOR UPDATE`);
     if (!config) throw new Problem("CRM not initialised.");
-    const live = await authorize(q, uid, org, "reply");
+    const live = await authorize(q, uid, org, "reply","CRM");
     if (live !== role) throw conflict();
     const s: Scope = { ...read, q };
     const manage = () => authorize(q, uid, org, "manage");
@@ -123,6 +124,7 @@ export async function crm(
       next: string | null,
     ) {
       if (prev === next) return;
+      await log(q,uid,"assignment.lead · "+contact+" → "+(next||"unassigned"),org)
       await member(next);
       await q(
         sql`INSERT INTO "AssignmentHistory"(org,id,actor,contact,previous,assigned) VALUES(${org},${uuid()},${uid},${contact},${prev},${next}) RETURNING id`,
@@ -368,10 +370,10 @@ export async function crm(
       const reps =
         operation === "round"
           ? await q<{ uid: string }>(
-              sql`SELECT uid FROM "Membership" WHERE org=${org} AND role<>'VIEWER' ORDER BY CASE WHEN role='AGENT' THEN 0 ELSE 1 END,uid`,
+              sql`SELECT uid FROM "Membership" WHERE org=${org} AND active AND available AND NOT ('CRM'=ANY(denied)) AND role<>'VIEWER' ORDER BY CASE WHEN role='AGENT' THEN 0 ELSE 1 END,uid`,
             )
           : [];
-      let cursor = config.cursor;
+      if(operation==="round"&&!reps.length)throw new Problem("No available representatives.");let cursor = config.cursor;
       for (const item of items) {
         const old = await get(item);
         if (operation === "tag") {
@@ -516,6 +518,7 @@ export async function crm(
         sql`UPDATE "Lead" SET stage=(SELECT stage FROM "Deal" WHERE org=${org} AND contact=${contact} ORDER BY (stage='won') DESC,(stage='lost'),modified DESC LIMIT 1) WHERE org=${org} AND contact=${contact} RETURNING contact`,
       );
     } else if (kind === "task" || kind === "follow") {
+      await authorize(q,uid,org,"reply","Tasks");
       const t = z
         .object({
           title: name,
