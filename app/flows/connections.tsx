@@ -1,4 +1,5 @@
 "use client";
+import { identityFetch } from "../lib/session-sync";
 import { useState, useEffect, useCallback } from "react";
 import { Download, PlugZap } from "lucide-react";
 import {
@@ -112,7 +113,7 @@ export default function Connections({ b }: { b: Board }) {
       wait(true);
       fail("");
       try {
-        const r = await fetch("/api/identity/n8n", {
+        const r = await identityFetch("/api/identity/n8n", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ org: b.org, change: { kind, ...extra } }),

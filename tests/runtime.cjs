@@ -18,7 +18,7 @@ const app = next({ dev: false, hostname: "relay.example", port: 443 });
 const handler = app.getRequestHandler();
 const server = http.createServer(handler);
 let cookie = "";
-function get(path, body, origin = "https://relay.example") {
+function get(path, body, origin = "https://relay.example", revision) {
   return new Promise((resolve, reject) => {
     const [client, host] = duplexPair();
     for (const stream of [client, host])
@@ -46,6 +46,7 @@ function get(path, body, origin = "https://relay.example") {
         headers: {
           origin,
           cookie,
+          ...(revision ? {"x-relay-revision":revision} : {}),
           "Content-Type": "application/json",
           connection: "close",
         },
@@ -188,6 +189,32 @@ function get(path, body, origin = "https://relay.example") {
     priority: "High",
     assignee: uid,
   };
+  const session = async () => {
+    const r = await call("session", {});
+    a.equal(r.status,200);
+    a.equal(r.headers["cache-control"],"no-store");
+    return JSON.parse(r.text);
+  };
+  const owner = await session();
+  a.equal(owner.workspace,org);
+  a.ok(owner.remaining > 0);
+  const write = revision => get("/api/identity/board",{org,change:{kind:"create",task}},undefined,revision);
+  const setRole = role => db.query(sql`UPDATE "Membership" SET role=${role}::"Role" WHERE uid=${uid} RETURNING uid`);
+  await setRole("VIEWER");
+  const viewer = await session();
+  a.notEqual(owner.revision,viewer.revision);
+  a.equal((await write(owner.revision)).status,409);
+  a.equal((await write(viewer.revision)).status,403);
+  a.equal((await write()).status,403);
+  await setRole("OWNER");
+  a.equal((await write(viewer.revision)).status,409);
+  a.equal((await session()).revision,owner.revision);
+  await db.query(sql`UPDATE "Membership" SET active=false WHERE uid=${uid} RETURNING uid`);
+  a.equal((await session()).workspace,null);
+  a.equal((await write()).status,403);
+  a.equal((await call("workspace",{org})).status,403);
+  await db.query(sql`UPDATE "Membership" SET active=true WHERE uid=${uid} RETURNING uid`);
+  console.log("PASS stale tabs in both directions, server permissions and deactivation");
   const create = await call("board", { org, change: { kind: "create", task } });
   a.equal(create.status, 200);
   a.equal(JSON.parse(create.text).tasks[0].title, task.title);

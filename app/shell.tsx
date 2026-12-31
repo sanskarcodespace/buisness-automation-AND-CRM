@@ -1,7 +1,8 @@
 "use client";
+import {identityFetch, switchWorkspace} from "./lib/session-sync";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+
 import { useState, useMemo, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -184,7 +185,7 @@ export function Shell({
   simulate?: boolean;
   handoff?: string;
 }) {
-  const router = useRouter();
+
   const [customer, target] = useState("");
   const [live, save] = useState(data),
     [sample, setDemo] = useState<Board | null>(null),
@@ -213,7 +214,7 @@ export function Shell({
     async function check() {
       if (document.hidden) return;
       try {
-        const r = await fetch("/api/identity/inbox", {
+        const r = await identityFetch("/api/identity/inbox", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ org: b.org, change: { kind: "badge" } }),
@@ -243,7 +244,7 @@ export function Shell({
       const revision = boardRevision.current;
       reading = true;
       try {
-        const res = await fetch("/api/identity/notifications", {
+        const res = await identityFetch("/api/identity/notifications", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ org: b.org }),
@@ -358,7 +359,7 @@ export function Shell({
     pending.current = true;
     wait(true);
     try {
-      const r = await fetch("/api/identity/board", {
+      const r = await identityFetch("/api/identity/board", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ org: b.org, change }),
@@ -653,9 +654,7 @@ export function Shell({
             disabled={demo}
             value={b.org}
             onChange={(e) =>
-              router.push(
-                "/dashboard?workspace=" + encodeURIComponent(e.target.value),
-              )
+              void switchWorkspace(e.target.value).catch(e=>fail(message(e)))
             }
           >
             {demo ? (

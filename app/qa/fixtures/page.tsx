@@ -1,3 +1,4 @@
+import SessionBoundary from "../../session-boundary";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { readFile } from "node:fs/promises";
@@ -17,9 +18,10 @@ export default async function Fixtures() {
   )
     notFound();
   const user = (await guard("dashboard"))!;
+  if (!user.workspace) return <SessionBoundary revision={user.revision} />;
   const { org, list, role } = await dashboard(
     (await database()).query,
-    user.uid,
+    user.uid, user.workspace,
   );
   const files = await Promise.all(
     ["Relay-hours.pdf", "Relay-visits.txt"].map(async (name) => ({
@@ -30,11 +32,13 @@ export default async function Fixtures() {
     })),
   );
   return (
+    <SessionBoundary key={user.revision} revision={user.revision}>
     <Lab
       org={org}
       workspace={list.find((w) => w.id === org)!.name}
       role={role}
       files={files}
     />
+    </SessionBoundary>
   );
 }

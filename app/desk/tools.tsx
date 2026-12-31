@@ -1,4 +1,5 @@
 "use client";
+import { identityFetch } from "../lib/session-sync";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, X, Search, CornerDownLeft } from "lucide-react";
 import type { Board } from "../lib/board";
@@ -271,7 +272,7 @@ export function AstraPanel({
     if(b.uid!=="demo"&&/team|members|available|workload|busy|काम|व्यस्त|सदस्य|टीम|उपलब्ध|खाली|kaam/.test(t)){
       set("")
       try{
-        const response=await fetch("/api/identity/team",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({org:b.org,kind:"read"})})
+        const response=await identityFetch("/api/identity/team",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({org:b.org,kind:"read"})})
         if(!response.ok)throw Error()
         const {answerTeam}=await import("../lib/team-model")
         ask([q,answerTeam(t,(await response.json()).members,["OWNER","ADMIN","MANAGER"].includes(b.role))])

@@ -30,16 +30,42 @@ async function test() {
     const credentials = (await run(owner, "qa")).qa;
     if (env) process.env.NODE_ENV = env;
     else delete process.env.NODE_ENV;
-    const { login, current } = require("../.test-build/auth");
+    const { login, current, selectWorkspace, logout } = require("../.test-build/auth");
     const { board } = require("../.test-build/board");
     assert.equal(credentials.length, 5);
+    const cookies = {};
     for (const entry of credentials) {
       const session = await login(db, entry.email, entry.password, false);
+      cookies[entry.role] = session.value;
       const user = await current(q, session.value);
       const dash = await board(q, user.uid);
       assert.equal(dash.role, entry.role);
       assert.equal(dash.list.length, entry.role === "OWNER" ? 2 : 1);
     }
+    // Two tabs observe the same cookie jar. A full account swap must
+    // invalidate even if both accounts belong to the same organisation.
+    let cookie = cookies.OWNER;
+    const observe = () => current(q, cookie);
+    const initialOwner = await observe();
+    cookie = cookies.VIEWER;
+    const restricted = await observe();
+    assert.notEqual(initialOwner.revision, restricted.revision);
+    assert.equal((await board(q, restricted.uid, restricted.workspace)).role, "VIEWER");
+    await assert.rejects(selectWorkspace(q, cookie, other));
+    cookie = cookies.OWNER;
+    assert.equal((await observe()).revision, initialOwner.revision);
+    const alternate = (await board(q, initialOwner.uid)).list.find(w => w.id !== initialOwner.workspace);
+    await selectWorkspace(q, cookie, alternate.id);
+    const changed = await observe();
+    assert.equal(changed.workspace, alternate.id);
+    assert.notEqual(changed.revision, initialOwner.revision);
+    await selectWorkspace(q, cookie, initialOwner.workspace);
+    assert.equal((await observe()).revision, initialOwner.revision);
+    await logout(q, cookie);
+    assert.equal(await observe(), null);
+    cookie = cookies.VIEWER;
+    await q(sql`UPDATE "Session" SET expires=now() WHERE uid=${restricted.uid} RETURNING uid`);
+    assert.equal(await observe(), null);
     const invite = { role: "AGENT", email: agent + "@example.org" };
     await assert.rejects(run(viewer, "invite", invite));
     await run(owner, "invite", invite);

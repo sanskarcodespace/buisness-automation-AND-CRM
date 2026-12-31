@@ -1,4 +1,5 @@
 "use client";
+import { listen, sessionStatus, destination } from "./lib/session-sync";
 import { useState, useEffect } from "react";
 import {
   ArrowRight,
@@ -122,6 +123,32 @@ export function Account({
     });
     if (token) history.replaceState(null, "", location.pathname);
   }, []);
+  useEffect(() => {
+    if (mode !== "login") return;
+    let pending: AbortController | undefined;
+    const check = async () => {
+      pending?.abort();
+      const controller = new AbortController();
+      pending = controller;
+      try {
+        const identity = await sessionStatus(controller.signal);
+        if (identity && !controller.signal.aborted)
+          location.replace(destination(identity, new URLSearchParams(location.search).get("qa")));
+      } catch { /* Stay on sign-in until the next check. */ }
+    };
+    const stop = listen(check);
+    window.addEventListener("pageshow", check);
+    window.addEventListener("focus", check);
+    const timer = setInterval(() => { if (!document.hidden) void check() }, 4000);
+    void check();
+    return () => {
+      pending?.abort();
+      clearInterval(timer);
+      stop();
+      window.removeEventListener("pageshow", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [mode]);
   const login = mode === "login",
     sign = mode === "signup",
     verify = mode === "verify-email",

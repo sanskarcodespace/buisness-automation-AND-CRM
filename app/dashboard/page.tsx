@@ -1,3 +1,4 @@
+import SessionBoundary from "../session-boundary";
 import { guard } from "../lib/server";
 import { board } from "../lib/board";
 import { database } from "../lib/db";
@@ -10,11 +11,12 @@ export default async function Page({
   searchParams: Promise<{ workspace?: string; qa?: string; bot?: string }>;
 }) {
   const user = (await guard("dashboard"))!;
+  if (!user.workspace) return <SessionBoundary revision={user.revision} />;
   const { workspace, qa, bot } = await searchParams;
   if (workspace !== undefined && typeof workspace !== "string") notFound();
   let data;
   try {
-    data = await board((await database()).query, user.uid, workspace);
+    data = await board((await database()).query, user.uid, workspace ?? user.workspace);
   } catch (e) {
     if (e instanceof Problem) notFound();
     throw e;
@@ -39,6 +41,7 @@ export default async function Page({
   const handoff =
     start === "Chatbot Builder" && typeof bot === "string" ? bot : undefined;
   return (
+    <SessionBoundary key={user.revision} revision={user.revision}>
     <Shell
       key={
         data.org +
@@ -52,5 +55,6 @@ export default async function Page({
       email={user.email}
       data={data}
     />
+    </SessionBoundary>
   );
 }

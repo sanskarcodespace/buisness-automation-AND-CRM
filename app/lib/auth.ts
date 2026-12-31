@@ -61,10 +61,24 @@ export async function issue(q: Query, uid: string, remember: boolean) {
 }
 export async function current(q: Query, value?: string) {
   if (!value) return null;
-  const [user] = await q<{ uid: string; email: string; done: boolean }>(
-    sql`SELECT s.uid,u.email,p.completed IS NOT NULL AS done FROM "Session" s JOIN "User" u ON s.uid=u.id LEFT JOIN "Onboarding" p ON p.uid=s.uid WHERE s.hash=${digest(value)} AND s.expires>now() AND u.verified IS NOT NULL`,
-  );
-  return user ?? null;
+  const [user] = await q<{uid:string;email:string;done:boolean;workspace:string|null;expires:Date;access:string}>(
+    sql`SELECT s.uid,u.email,p.completed IS NOT NULL AS done,s.expires AT TIME ZONE 'UTC' AS expires,
+    (SELECT m.org FROM "Membership" m JOIN "Organisation" o ON o.id=m.org
+     WHERE m.uid=s.uid AND m.active ORDER BY (m.org=s.workspace) DESC,o.created,m.org LIMIT 1) AS workspace,
+    coalesce((SELECT jsonb_agg(jsonb_build_array(m.org,m.role,m.denied) ORDER BY m.org)::text
+       FROM "Membership" m WHERE m.uid=s.uid AND m.active),'[]') AS access
+    FROM "Session" s JOIN "User" u ON s.uid=u.id LEFT JOIN "Onboarding" p ON p.uid=s.uid
+    WHERE s.hash=${digest(value)} AND s.expires>now() AND u.verified IS NOT NULL`)
+  if(!user)return null
+  const {access,...profile}=user
+  // Non-authorising UI revision. Never serialize a cookie or its database lookup key.
+  const revision=digest(JSON.stringify(["relay-ui-v1",value,user.uid,user.done,user.workspace,access]))
+  return {...profile,revision}
+}
+export async function selectWorkspace(q:Query,value:string,org:string){
+  const rows=await q(sql`UPDATE "Session" s SET workspace=${org} WHERE s.hash=${digest(value)}
+    AND s.expires>now() AND EXISTS(SELECT 1 FROM "Membership" m WHERE m.uid=s.uid AND m.org=${org} AND m.active) RETURNING s.uid`)
+  if(!rows.length)throw new Problem("Workspace unavailable.",403)
 }
 export async function logout(q: Query, value: string) {
   const [s] = await q<{ uid: string }>(

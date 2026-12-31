@@ -1,4 +1,5 @@
 "use client";
+import {identityFetch} from "./lib/session-sync";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Plus,
@@ -202,7 +203,7 @@ export default function Campaigns({
         note("");
       }
       try {
-        const r = await fetch("/api/identity/campaigns", {
+        const r = await identityFetch("/api/identity/campaigns", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,

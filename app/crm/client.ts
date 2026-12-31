@@ -1,3 +1,4 @@
+import { identityFetch } from "../lib/session-sync";
 import type { Board } from "../lib/board";
 import type { Result, Person } from "../lib/crm-model";
 export type Input = Record<string, unknown>;
@@ -6,7 +7,7 @@ export async function request<T>(
   change: Input,
   signal?: AbortSignal,
 ): Promise<T> {
-  const r = await fetch("/api/identity/crm", {
+  const r = await identityFetch("/api/identity/crm", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ org, change }),

@@ -1,4 +1,5 @@
 "use client";
+import { identityFetch } from "../lib/session-sync";
 import { useEffect, useState, useRef, useCallback } from "react";
 import {
   Workflow,
@@ -52,7 +53,7 @@ export default function Flows({ b }: { b: Board }) {
   const permitted = ["OWNER", "ADMIN"].includes(b.role);
   const call = useCallback(
     async (change: object) => {
-      const r = await fetch("/api/identity/flows", {
+      const r = await identityFetch("/api/identity/flows", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ org: b.org, change }),

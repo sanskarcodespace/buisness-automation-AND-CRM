@@ -1,5 +1,6 @@
+import { identityFetch } from "./lib/session-sync";
 export async function post(action: string, body: object = {}) {
-  const r = await fetch("/api/identity/" + action, {
+  const r = await identityFetch("/api/identity/" + action, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

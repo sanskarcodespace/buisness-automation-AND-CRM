@@ -13,6 +13,7 @@ import sharp from "sharp";
 import { database, sql } from "../../../lib/db";
 import { email, token, password } from "../../../lib/fields";
 import {
+  selectWorkspace,
   signup,
   requestLink,
   consume,
@@ -24,7 +25,7 @@ import {
 } from "../../../lib/auth";
 import { save } from "../../../lib/workspace";
 import { cookieName, origin, sessionCookie } from "../../../lib/server";
-const reply = (obj: object, status = 200) =>
+const reply = (obj: object|null, status = 200) =>
   NextResponse.json(obj, { status, headers: { "Cache-Control": "no-store" } });
 async function read(req: NextRequest, max: number) {
   const reader = req.body?.getReader();
@@ -87,6 +88,10 @@ export async function POST(
         action === "studio" ? 3000000 : action === "inbox" ? 700000 : 350000,
       ),
       value = req.cookies.get(cookieName)?.value || "";
+    const expected=req.headers.get("x-relay-revision")
+    const identity=(action==="session"||expected)?await current((await database()).query,value):null
+    if(action==="session")return reply(identity?{revision:identity.revision,workspace:identity.workspace,done:identity.done,remaining:Math.max(0,+new Date(identity.expires)-Date.now())}:null)
+    if(expected&&identity?.revision!==expected)return reply({stale:true,error:"Session changed. Reopening workspace."},409)
     if (action === "logout") {
       await sessionCookie(null);
       if (value) await logout((await database()).query, value);
@@ -96,6 +101,7 @@ export async function POST(
       q = db.query;
     if (
       [
+        "workspace",
         "save",
         "finish",
         "logout-all",
@@ -111,7 +117,11 @@ export async function POST(
         "inbox",
       ].includes(action)
     ) {
-      const u = await current(q, value);
+      const u = identity??await current(q, value);
+      if(action==="workspace"&&u?.done){
+        await selectWorkspace(q,value,z.uuid().parse(body.org))
+        return reply({changed:true})
+      }
       if (!u) throw new Problem("Sign in again to continue.", 401);
       if (action === "logout-all") {
         await q(sql`DELETE FROM "Session" WHERE uid=${u.uid} RETURNING uid`);
@@ -125,7 +135,9 @@ export async function POST(
           if(process.env.NODE_ENV!=="development"||!["localhost","127.0.0.1"].includes(req.nextUrl.hostname))throw new Problem("Unavailable",403)
           await limit(q,"team-lab:"+u.uid,4)
         }
-        return reply(await team(db,u.uid,body))
+        const result=await team(db,u.uid,body)
+        if(body.kind==="accept")await selectWorkspace(q,value,z.uuid().parse(body.target))
+        return reply(result)
       }
       if (action === "notifications") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);

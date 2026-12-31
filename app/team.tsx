@@ -1,6 +1,7 @@
 "use client";
+import {identityFetch, announce} from "./lib/session-sync";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+
 import dynamic from "next/dynamic";
 import type { Board } from "./lib/board";
 import {
@@ -16,8 +17,7 @@ import "./team.css";
 const Performance = dynamic(() => import("./insights"));
 type Action = Record<string, unknown>;
 export default function Team({ b }: { b: Board }) {
-  const org = b.org,
-    router = useRouter();
+  const org = b.org;
   const [data, set] = useState<Directory>(),
     [tab, select] = useState("Members"),
     [busy, wait] = useState(false),
@@ -48,7 +48,7 @@ export default function Team({ b }: { b: Board }) {
         note("");
       }
       try {
-        const res = await fetch("/api/identity/team", {
+        const res = await identityFetch("/api/identity/team", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...action, org }),
@@ -70,9 +70,8 @@ export default function Team({ b }: { b: Board }) {
           choose([]);
           reply(null);
           confirmAction(undefined);
-          if (action.kind === "accept")
-            router.push("/dashboard?workspace=" + action.target);
-          if (action.kind === "transfer") location.reload();
+          if (["edit","transfer","accept"].includes(String(action.kind)))announce()
+          if(action.kind==="accept"||action.kind==="transfer")location.replace("/dashboard")
         }
         return true;
       } catch (e) {
@@ -84,7 +83,7 @@ export default function Team({ b }: { b: Board }) {
         }
       }
     },
-    [org, router],
+    [org],
   );
   useEffect(() => {
     const bc =

@@ -1,3 +1,4 @@
+import { identityFetch } from "./session-sync";
 import { z } from "zod";
 export const copy = {
   English: [
@@ -157,7 +158,7 @@ export type Action = {
   poll?: boolean;
 };
 export async function post<T>(path: string, body: unknown): Promise<T> {
-  const r = await fetch(path, {
+  const r = await identityFetch(path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),

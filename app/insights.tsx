@@ -1,4 +1,5 @@
 "use client";
+import {identityFetch} from "./lib/session-sync";
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import {
   ResponsiveContainer,
@@ -222,7 +223,7 @@ export default function Insights({
       pending.current = true;
       if (kind !== "read") setBusy(true);
       try {
-        const response = await fetch("/api/identity/insights", {
+        const response = await identityFetch("/api/identity/insights", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

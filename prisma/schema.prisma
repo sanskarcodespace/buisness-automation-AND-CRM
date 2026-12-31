@@ -42,6 +42,7 @@ model Account {
 }
 
 model Session {
+  workspace String?
   hash    String   @id
   uid     String
   expires DateTime
