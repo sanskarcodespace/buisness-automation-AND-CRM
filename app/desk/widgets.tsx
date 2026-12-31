@@ -197,7 +197,7 @@ export function Pipeline({ rows }: { rows: Conversation[] }) {
       <div className="df">
         <h3>CRM pipeline</h3>
         <div className="dsp" />
-        <small>{leads.length} leads</small>
+        <small>{leads.length} {leads.length===1?"lead":"leads"}</small>
       </div>
       {stages.map((s, i) => {
         const group = rows.filter((v) => v.stage === i),

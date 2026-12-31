@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { localDay, shift } from "./lib/board-model";
 import {
+  analyticsIntent,
+  countLabel,
   bounds,
   defaults,
   groups,
@@ -66,56 +68,30 @@ const fmt = (m: string, n: number | null) =>
 function growth(v: number | null, p: number | null) {
   return p && v != null ? ((v - p) * 100) / Math.abs(p) : null;
 }
-function download(matrix: (string | number | null)[][], excel: boolean) {
-  const escape = (v: string) =>
-    v
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
-  const text = excel
-    ? '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Relay"><Table>' +
-      matrix
-        .map(
-          (row) =>
-            "<Row>" +
-            row
-              .map(
-                (v) =>
-                  '<Cell><Data ss:Type="' +
-                  (typeof v === "number" ? "Number" : "String") +
-                  '">' +
-                  escape(String(v ?? "")) +
-                  "</Data></Cell>",
-              )
-              .join("") +
-            "</Row>",
-        )
-        .join("") +
-      "</Table></Worksheet></Workbook>"
-    : "\ufeff" +
-      matrix
-        .map((row) =>
-          row
-            .map(
-              (v) =>
-                '"' +
-                (typeof v === "string" && /^\s*[=+@-]/.test(v) ? "'" : "") +
-                String(v ?? "").replaceAll('"', '""') +
-                '"',
-            )
-            .join(","),
-        )
-        .join("\r\n");
+function saveFile(blob: Blob, ext: string) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(
-    new Blob([text], {
-      type: excel ? "application/vnd.ms-excel" : "text/csv;charset=utf-8",
-    }),
-  );
-  a.download = "Relay-report." + (excel ? "xml" : "csv");
+  a.href = URL.createObjectURL(blob);
+  a.download = "Relay-report." + ext;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function download(matrix: (string | number | null)[][]) {
+  const text =
+    "\ufeff" +
+    matrix
+      .map((row) =>
+        row
+          .map(
+            (v) =>
+              '"' +
+              (typeof v === "string" && /^\s*[=+@-]/.test(v) ? "'" : "") +
+              String(v ?? "").replaceAll('"', '""') +
+              '"',
+          )
+          .join(","),
+      )
+      .join("\r\n");
+  saveFile(new Blob([text], { type: "text/csv;charset=utf-8" }), "csv");
 }
 function insight(
   question: string,
@@ -124,30 +100,9 @@ function insight(
   prior: Fact[],
   c: Settings,
 ) {
-  const q = question.toLowerCase(),
-    hi = lang === "हिन्दी",
+  const hi = lang === "हिन्दी",
     hing = lang === "Hinglish";
-  const metric =
-    Object.values(groups)
-      .flat()
-      .find((m) => m === question) ||
-    Object.values(groups)
-      .flat()
-      .sort((a, b) => b.length - a.length)
-      .find((m) => q.includes(m.toLowerCase().replace(/ [%₹]$/, ""))) ||
-    (/बिक्री|कमाई|aamdani|sales|revenue/.test(q)
-      ? "Revenue ₹"
-      : /लीड|lead/.test(q)
-        ? "Leads"
-        : /रूपांतरण|convert|conversion|कन्वर्जन/.test(q)
-          ? "Conversion %"
-          : /चैट|chat|बातचीत/.test(q)
-            ? "Conversations"
-            : /workflow|कार्यप्रवाह/.test(q)
-              ? "Runs"
-              : /ट्रेंड|trend|बदलाव/.test(q) || !q
-                ? c.metrics[0]
-                : null);
+  const metric = analyticsIntent(question, c.metrics[0]);
   if (!metric)
     return hi
       ? "कोई उपलब्ध मेट्रिक चुनें।"
@@ -157,7 +112,12 @@ function insight(
   const a = measure(current, metric, c),
     b = measure(prior, metric, c),
     g = growth(a, b);
-  if (!current.some((r) => relevant(r, metric)))
+  if (
+    !current.some(
+      (r) =>
+        relevant(r, metric) || (metric === "Converted" && r.kind === "Lead"),
+    )
+  )
     return hi
       ? "इस अवधि में डेटा नहीं है।"
       : hing
@@ -394,22 +354,42 @@ export default function Insights({
     drill({ metric: m, key });
     dialog.current?.showModal();
   };
-  const exportRows = (
-    excel: boolean,
+  const exportRows = async (
+    format: string,
     settings: Settings,
     totals: Totals,
     rows: Row[],
     period: string,
-  ) =>
-    download(
-      [
-        ["Relay", fixture ? "Synthetic QA" : settings.mode, period, zone],
+  ) => {
+    const mode = fixture ? "Synthetic QA" : settings.mode;
+    const values = [
+      ["Total", ...settings.metrics.map((m) => totals[m])],
+      ...rows.map((r) => [r.name, ...settings.metrics.map((m) => r[m])]),
+    ];
+    if (format === "CSV")
+      return download([
+        ["Relay", mode, period, zone],
         [settings.dimension, ...settings.metrics],
-        ["Total", ...settings.metrics.map((m) => totals[m])],
-        ...rows.map((r) => [r.name, ...settings.metrics.map((m) => r[m])]),
-      ],
-      excel,
-    );
+        ...values,
+      ]);
+    try {
+      const { reportData, pdf, workbook } = await import("./lib/report-export");
+      const source = reportData(settings, mode, period, zone, values);
+      const bytes =
+        format === "PDF" ? await pdf(source) : await workbook(source);
+      saveFile(
+        new Blob([new Uint8Array(bytes)], {
+          type:
+            format === "PDF"
+              ? "application/pdf"
+              : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+        format.toLowerCase(),
+      );
+    } catch {
+      setError("Export failed. Please try the download again.");
+    }
+  };
   const changeMode = (mode: Settings["mode"]) => {
     setFixture(undefined);
     setId("");
@@ -540,7 +520,7 @@ export default function Insights({
               {r.snapshot &&
                 button("Snapshot CSV · " + stamp(r.snapshot.at), () =>
                   exportRows(
-                    false,
+                    "CSV",
                     r.config,
                     r.snapshot!.totals,
                     r.snapshot!.groups,
@@ -784,13 +764,13 @@ export default function Insights({
                 ))}
               </select>
               <div className="birow tools">
-                {["CSV", "Excel"].map((label) => (
+                {["CSV", "PDF", "XLSX"].map((label) => (
                   <button
                     key={label}
                     className="dbtn"
                     onClick={() =>
                       exportRows(
-                        label === "Excel",
+                        label,
                         c,
                         view.now,
                         view.table,
@@ -801,7 +781,7 @@ export default function Insights({
                     {label}
                   </button>
                 ))}
-                {button("Print / PDF", () => window.print())}
+                {button("Print", () => window.print())}
               </div>
             </div>
             {view.table.length > 0 && (
@@ -943,8 +923,18 @@ export default function Insights({
           <dialog ref={dialog}>
             <div className="birow">
               <h3>
-                {detail?.metric} · {recordRows.length} records
+                {detail?.metric} · {countLabel(recordRows.length, "record")}
               </h3>
+              {detail?.metric.startsWith("n8n") && (
+                <span>
+                  {recordRows.filter((r) => r.values["n8n accepted %"]).length}{" "}
+                  accepted / {countLabel(recordRows.length, "check")} ·{" "}
+                  {fmt(
+                    "n8n accepted %",
+                    measure(recordRows, "n8n accepted %", c),
+                  )}
+                </span>
+              )}
               {button("Close", () => dialog.current?.close())}
             </div>
             {recordRows.map((r) => (
@@ -981,7 +971,7 @@ function Heat({ rows }: { rows: Fact[] }) {
           <small>{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]}</small>
           {row.map((v, j) => (
             <span
-              title={j + ":00 · " + v + " chats"}
+              title={j + ":00 · " + countLabel(v, "chat")}
               key={j}
               style={{
                 background: "rgba(6,165,122," + (0.06 + (0.9 * v) / peak) + ")",

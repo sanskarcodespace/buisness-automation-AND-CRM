@@ -258,3 +258,36 @@ export function mode(r: Fact) {
       ? "Simulation"
       : "Workspace";
 }
+
+export function countLabel(n: number, noun: string) {
+  return n + " " + noun + (n === 1 ? "" : "s");
+}
+export function analyticsIntent(question: string, fallback: string) {
+  const q = question.normalize("NFC").toLowerCase();
+  if (/convert|conversion|रूपांतरण|कन्वर्ट|कन्वर्ज़?न|कंवर्ट/.test(q)) {
+    if (/campaign/.test(q)) return "Campaign conversion %";
+    if (/rate|percent|%|दर|प्रतिशत|ratio/.test(q)) return "Conversion %";
+    return /convert|कन्वर्ट|कंवर्ट|how many|kitn|कितन|count|conversions/.test(q)
+      ? "Converted"
+      : "Conversion %";
+  }
+  return (
+    Object.values(groups)
+      .flat()
+      .sort((a, b) => b.length - a.length)
+      .find((m) => q.includes(m.toLowerCase().replace(/ [%₹]$/, ""))) ||
+    (/बिक्री|कमाई|aamdani|sales|revenue/.test(q)
+      ? "Revenue ₹"
+      : /लीड|lead/.test(q)
+        ? "Leads"
+        : /रूपांतरण|convert|conversion|कन्वर्जन/.test(q)
+          ? "Conversion %"
+          : /चैट|chat|बातचीत/.test(q)
+            ? "Conversations"
+            : /workflow|कार्यप्रवाह/.test(q)
+              ? "Runs"
+              : /ट्रेंड|trend|बदलाव/.test(q) || !q
+                ? fallback
+                : null)
+  );
+}

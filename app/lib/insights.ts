@@ -231,20 +231,7 @@ async function facts(q: Query, org: string, zone: string) {
     checks: { at: string; result: string }[];
     live: boolean;
   }>(sql`SELECT checks,live FROM "N8nConnection" WHERE org=${org}`);
-  for (const x of n?.checks || [])
-    if (!x.result.startsWith("Simulation"))
-      list.push({
-        kind: "Synthetic check",
-        id: x.at,
-        label: /HTTP 2\d\d accepted/.test(x.result)
-          ? "Accepted"
-          : "Unconfirmed",
-        at: x.at,
-        values: {
-          "n8n checks": 1,
-          "n8n accepted %": +/HTTP 2\d\d accepted/.test(x.result),
-        },
-      });
+  list.push(...deliveryChecks(n?.checks || []));
   return {
     rows: dated(list, zone),
     connection: n?.live
@@ -351,5 +338,36 @@ export async function reportTick(db: Database) {
       sql`SELECT r.org,r.uid,r.id FROM "InsightReport" r JOIN "Membership" m USING(org,uid) WHERE due<=now() AND m.role IN ('OWNER','ADMIN','MANAGER') ORDER BY due LIMIT 1 FOR UPDATE OF r SKIP LOCKED`,
     );
     if (r) await generate(q, r.org, r.uid, r.id, await zoneOf(q, r.org));
+  });
+}
+
+// Each retained diagnostic includes the authentication probe, delivery and replay.
+// Only the delivery contributes an acceptance, never the replay.
+export function deliveryChecks(
+  checks: { at: string; result: string }[],
+): Fact[] {
+  return checks.flatMap(({ at, result }, index) => {
+    if (/^Simulation/i.test(result)) return [];
+    const accepted = result.match(
+      /\bHTTP\s+(2\d{2})(?:\s*·\s*execution #(\d+))?\s+accepted\b/i,
+    );
+    const label = accepted
+      ? "Accepted · HTTP " +
+        accepted[1] +
+        (accepted[2] ? " · execution #" + accepted[2] : "")
+      : /skipped duplicate/i.test(result)
+        ? "Duplicate skipped"
+        : /failed/i.test(result)
+          ? "Failed"
+          : "Unconfirmed";
+    return [
+      {
+        kind: "Synthetic check",
+        id: at + "-" + index,
+        label,
+        at,
+        values: { "n8n checks": 1, "n8n accepted %": Number(!!accepted) },
+      },
+    ];
   });
 }
