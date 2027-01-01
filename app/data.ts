@@ -1,23 +1,6 @@
-export const brand = "Relay",
-  discount = 20;
+export const brand = "Relay";
+export { plans, discount } from "./lib/plans";
 export const channels = ["WhatsApp", "Instagram", "Messenger", "Website Chat"];
-export const plans = [
-  [
-    "Starter",
-    999,
-    "2 team members|Website chatbot|WhatsApp automation|Basic CRM|Basic analytics",
-  ],
-  [
-    "Growth",
-    2499,
-    "5 team members|Everything in Starter|Instagram automation|Facebook automation|AI lead scoring|Automated follow-ups|Workflow builder|Advanced analytics",
-  ],
-  [
-    "Premium",
-    4999,
-    "15 team members|Everything in Growth|Advanced campaigns|Astra AI assistant|Custom branding|Advanced reporting|Priority support",
-  ],
-] as const;
 export const people = [
   [
     "Aarav Sharma",
@@ -262,7 +245,7 @@ export const faq = [
   ],
   [
     "Can I customise the look?",
-    "Try the colour choices in setup. Custom branding is proposed for Premium.",
+    "Try the colour choices in setup. Custom branding is available in Settings.",
   ],
   [
     "Can I subscribe today?",

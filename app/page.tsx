@@ -250,7 +250,7 @@ export default function Page() {
           agent={agent}
           select={select}
         />
-        <Commerce preview={preview} />
+        <Commerce />
         <section id="faq">
           <h2>Frequently asked questions</h2>
           {faq.map(([q, a]) => (

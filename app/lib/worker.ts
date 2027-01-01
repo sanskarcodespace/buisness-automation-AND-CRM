@@ -1,3 +1,4 @@
+import {billingTick} from "./billing"
 import {reportTick} from "./insights"
 import { campaignTick, recoverCampaignTests } from "./campaigns";
 import { tick } from "./flows";
@@ -17,6 +18,7 @@ export function startWorker() {
         await recoverCampaignTests(await database());
         repair = false;
       }
+      await billingTick(await database());
       await tick(await database());
       await campaignTick(await database());
       await reportTick(await database());

@@ -1,3 +1,4 @@
+import {quotaProblem} from "../../lib/entitlements";
 import { database } from "../../lib/db";
 import { Problem } from "../../lib/auth";
 import { visitorFile } from "../../lib/mail";
@@ -26,6 +27,7 @@ export async function POST(req: Request) {
       : await live(await database(), body);
     return Response.json(data, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
+    if(quotaProblem(e))return Response.json({error:"Chat is at capacity. Please try again later."},{status:429});
     return Response.json(
       {
         error:

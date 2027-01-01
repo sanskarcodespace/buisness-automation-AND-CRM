@@ -1,4 +1,5 @@
 "use client";
+import { billingIntent, billingAnswer } from "../lib/plans";
 import { identityFetch } from "../lib/session-sync";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, X, Search, CornerDownLeft } from "lucide-react";
@@ -269,6 +270,15 @@ export function AstraPanel({
   const [q, set] = useState("");
   async function respond(q: string) {
     const t = q.toLowerCase();
+    if(b.uid!=="demo"&&billingIntent.test(t)){
+      set("")
+      try{
+        const response=await identityFetch("/api/identity/billing",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({org:b.org,kind:"read"})})
+        if(!response.ok)throw Error()
+        ask([q,billingAnswer(t,await response.json(),b.profile.zone,b.profile.locale)])
+      }catch{ask([q,"Billing unavailable. Please retry."])}
+      return
+    }
     if(b.uid!=="demo"&&/setting|password|security|authenticator|api key|branding|पासवर्ड|सेटिंग|सुरक्षा|सूचना|notification preference|2fa/.test(t)){
       const admin=["OWNER","ADMIN"].includes(b.role)
       const section=/password|security|authenticator|पासवर्ड|सुरक्षा|2fa/.test(t)?"Security":/notification|सूचना/.test(t)?"Notifications":/api key/.test(t)?"Developer":/branding/.test(t)?"Business":"Personal"
@@ -348,6 +358,7 @@ export function AstraPanel({
         ? prompts
         : [
             ...prompts,
+            "What is my plan and remaining quota?",
             "Show my hot leads",
             "Which leads require follow-up today?",
             "Show total won revenue",

@@ -65,6 +65,7 @@ import { PipelineSummary, SalesSummary } from "./desk/sales-summary";
 const Connections = dynamic(() => import("./flows/connections"), {
   ssr: false,
 });
+const Billing = dynamic(()=>import("./billing"),{loading:()=> <p className="dskeleton">Loading billing…</p>});
 const Center = dynamic(()=>import("./settings"),{loading:()=> <p className="dskeleton">Loading settings…</p>});
 const Team = dynamic(()=>import("./team"),{loading:()=> <p className="dskeleton">Loading team…</p>});
 const Insights = dynamic(()=>import("./insights"),{loading:()=> <p className="dskeleton">Loading insights…</p>});
@@ -188,6 +189,15 @@ export function Shell({
   handoff?: string;
 }) {
 
+  useEffect(()=>{
+    try{
+      const path=sessionStorage.getItem("relay.plan")
+      if(path&&/^\/dashboard\?view=billing&plan=(Free|Starter|Professional|Enterprise)&cycle=(Annual|Monthly)$/.test(path)){
+        sessionStorage.removeItem("relay.plan")
+        if(location.pathname+location.search!==path)location.replace(path)
+      }
+    }catch{/* Storage may be unavailable. */}
+  },[])
   const [section,openSection]=useState(({security:"Security","security-tests":"Security lab",notifications:"Notifications",developer:"Developer",workspaces:"Workspaces",data:"Data"} as Record<string,string>)[settingsTab??""]??"Personal")
   const [customer, target] = useState("");
   const [live, save] = useState(data),
@@ -833,7 +843,7 @@ export function Shell({
                 </button>
               )}
             </div>
-          ) : page==="Settings"&&!demo?(<Center key={b.org+section} actions={actions} initial={section} go={go}/>):page==="Team Members"&&!demo?(
+          ) : page==="Billing"&&!demo?<Billing key={b.org} b={b} lab={settingsTab==="billing-tests"}/>:page==="Settings"&&!demo?(<Center key={b.org+section} actions={actions} initial={section} go={go}/>):page==="Team Members"&&!demo?(
             <Team key={b.org} b={b}/>
           ) : page === "Tasks" ? (
             <Tasks {...actions} />

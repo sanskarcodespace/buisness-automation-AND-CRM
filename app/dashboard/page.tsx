@@ -8,11 +8,11 @@ import { Shell } from "../shell";
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{ workspace?: string; qa?: string; bot?: string }>;
+  searchParams: Promise<{ workspace?: string; qa?: string; view?:string; bot?: string }>;
 }) {
   const user = (await guard("dashboard"))!;
   if (!user.workspace) return <SessionBoundary revision={user.revision} />;
-  const { workspace, qa, bot } = await searchParams;
+  const { workspace, qa, bot, view } = await searchParams;
   if (workspace !== undefined && typeof workspace !== "string") notFound();
   let data;
   try {
@@ -23,6 +23,7 @@ export default async function Page({
   }
   const local = process.env.NODE_ENV === "development";
   const start =
+    view==="billing"||(local&&(qa==="billing"||qa==="billing-tests"))?"Billing":
     local && ["settings","security","security-tests","notifications","developer","workspaces","data"].includes(qa??"")?"Settings":
     local && (qa==="team"||qa==="team-tests")?"Team Members":
     local && qa==="reports"?"Reports":local && (qa==="analytics"||qa==="analytics-tests")?"Analytics":

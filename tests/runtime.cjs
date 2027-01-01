@@ -171,6 +171,14 @@ function get(path, body, origin = "https://relay.example", revision) {
   a.equal((await get("/dashboard?workspace=unauthorized")).status, 404);
   const { sql } = require("../.test-build/db");
   const [{ uid, org }] = await db.query(sql`SELECT uid,org FROM "Membership"`);
+  const sub=await call("billing",{org,kind:"read"});
+  a.equal(sub.status,200);
+  a.equal(JSON.parse(sub.text).status,"Trial");
+  a.equal(JSON.parse(sub.text).usage.members,1);
+  a.equal((await call("billing",{org,kind:"lab",scenario:"Refund"})).status,403);
+  a.equal((await call("billing",{org:crypto.randomUUID(),kind:"read"})).status,403);
+  a.ok((await get("/dashboard?view=billing")).text.includes("Billing"));
+  console.log("PASS billing trial, production lab exclusion, membership usage and isolation");
   const settings = await call("settings", {org, kind:"read"});
   a.equal(settings.status,200);
   const account=JSON.parse(settings.text);
@@ -213,6 +221,8 @@ function get(path, body, origin = "https://relay.example", revision) {
   const setRole = role => db.query(sql`UPDATE "Membership" SET role=${role}::"Role" WHERE uid=${uid} RETURNING uid`);
   await setRole("VIEWER");
   const viewer = await session();
+  a.equal((await call("billing",{org,kind:"switch",tier:"Starter",cycle:"Monthly",id:crypto.randomUUID(),version:0,confirm:true})).status,403);
+  a.deepEqual(JSON.parse((await call("billing",{org,kind:"read"})).text).history,[]);
   a.notEqual(owner.revision,viewer.revision);
   a.equal((await write(owner.revision)).status,409);
   a.equal((await write(viewer.revision)).status,403);

@@ -68,10 +68,10 @@ export async function workbook({ headers, rows, context }: ReportData) {
     write(book, { type: "array", bookType: "xlsx", compression: true }),
   );
 }
-export async function pdf({ headers, rows, context }: ReportData) {
+export async function pdf({ headers, rows, context }: ReportData, title="Performance report") {
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const doc = await PDFDocument.create();
-  doc.setTitle("Relay · Performance report");
+  doc.setTitle("Relay · "+title);
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const ink = rgb(0.08, 0.18, 0.16),
@@ -122,7 +122,7 @@ export async function pdf({ headers, rows, context }: ReportData) {
     const metrics = headers.slice(start, start + 4);
     const heading = async () => {
       if (y) page = doc.addPage([842, 595]);
-      await text("RELAY    /    Performance report", 30, 555, 580, true, 17);
+      await text("RELAY    /    "+title, 30, 555, 580, true, 17);
       await text("Page " + doc.getPageCount(), 754, 555, 60);
       y = 529;
       for (const line of parts(

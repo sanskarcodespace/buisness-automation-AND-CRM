@@ -1,3 +1,4 @@
+import {meter,feature} from "./entitlements";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -180,6 +181,7 @@ export async function apiRead(db: Database, token: string, resource: string) {
         : "Preferences",
   );
   await limit(db.query, "api:" + key.id, 300);
+  await meter(db.query,org,"api");
   await db.query(
     sql`UPDATE "AccessKey" SET used=now() WHERE id=${key.id} RETURNING id`,
   );
@@ -530,6 +532,7 @@ export async function settings(
     const token = "rly_" + randomBytes(32).toString("base64url"),
       hint = token.slice(-5);
     if (kind === "issue") {
+      await feature(q,org,"api");
       const scope = z.enum(scopes).parse(a.scope),
         days = z.coerce.number().int().min(1).max(365).parse(a.days);
       await authorize(

@@ -1,3 +1,5 @@
+import {billing} from "../../../lib/billing"
+import {quotaProblem} from "../../../lib/entitlements";
 import { authorize } from "../../../lib/workspace";
 import { team } from "../../../lib/team";
 import { insights } from "../../../lib/insights";
@@ -103,6 +105,7 @@ export async function POST(
       q = db.query;
     if (
       [
+        "billing",
         "settings",
         "workspace",
         "save",
@@ -126,6 +129,17 @@ export async function POST(
         return reply({changed:true})
       }
       if (!u) throw new Problem("Sign in again to continue.", 401);
+      if(action==="billing"){
+        if(!u.done)throw new Problem("Complete onboarding first.",403)
+        if(body.kind==="lab"){
+          if(process.env.NODE_ENV!=="development"||process.env.DATABASE_URL||!["127.0.0.1","localhost"].includes(req.nextUrl.hostname))throw new Problem("Unavailable",403)
+          await authorize(q,u.uid,z.uuid().parse(body.org),"ownership")
+          await limit(q,"billing-lab:"+u.uid,40)
+          const {billingLab}=await import("../../../lib/billing-lab")
+          return reply(await billingLab(body.scenario))
+        }
+        return reply(await billing(db,u.uid,body))
+      }
       if(action==="settings"){
         if(!u.done)throw new Problem("Complete onboarding first.",403)
         if((body.kind==="lab"||body.kind==="security-test")&&(process.env.NODE_ENV!=="development"||!["localhost","127.0.0.1"].includes(req.nextUrl.hostname)))throw new Problem("Unavailable",403)
@@ -306,6 +320,7 @@ export async function POST(
         400,
       );
     }
+    const quota=quotaProblem(e);if(quota)return reply({error:quota.message},quota.status);
     if (e instanceof Problem) return reply({ error: e.message }, e.status);
     if (e instanceof z.ZodError || e instanceof SyntaxError)
       return reply({ error: "Check the fields or request a new link." }, 400);

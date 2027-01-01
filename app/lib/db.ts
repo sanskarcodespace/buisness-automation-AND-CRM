@@ -1,3 +1,4 @@
+import {tiers, quotas} from "./plans";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { readFile, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +11,9 @@ export type Database = {
   transaction: <T>(fn: (query: Query) => Promise<T>) => Promise<T>;
   close: () => Promise<void>;
 };
+async function configurePlans(q: Query) {
+  for (const tier of tiers) await q(sql`INSERT INTO "PlanQuota"(tier,caps) VALUES(${tier},${JSON.stringify(quotas[tier])}::jsonb) ON CONFLICT(tier) DO UPDATE SET caps=excluded.caps WHERE "PlanQuota".caps<>excluded.caps RETURNING tier`)
+}
 function postgres(): Database {
   const db = new PrismaClient();
   const wrap =
@@ -64,6 +68,7 @@ export async function embedded(test = false): Promise<Database> {
     (tx: Pick<typeof db, "query">): Query =>
     async <T>(stmt: Prisma.Sql) =>
       (await tx.query<T>(stmt.text, stmt.values)).rows;
+  await configurePlans(wrap(db));
   return {
     query: wrap(db),
     transaction: (fn) => db.transaction((tx) => fn(wrap(tx))),
@@ -81,16 +86,18 @@ export async function database() {
     throw err;
   }));
   await ensureReports(db);
+  await (configured??=configurePlans(db.query).catch(e=>{configured=undefined;throw e}));
   return db;
 }
 // A running embedded development server retains its connection through hot reloads.
+let configured:Promise<void>|undefined;
 let ready: Promise<void> | undefined;
 export async function ensureReports(db: Database) {
   if (process.env.NODE_ENV !== "development" || process.env.DATABASE_URL)
     return;
   return (ready ??= db
     .transaction(async (q) => {
-      for (const name of ["202612310002_reports", "202612310003_team","202612310004_session_scope","202701010001_settings"]) {
+      for (const name of ["202612310002_reports", "202612310003_team","202612310004_session_scope","202701010001_settings","202701010002_billing"]) {
         if (
           (await q(sql`SELECT name FROM "_relay_versions" WHERE name=${name}`))
             .length
@@ -100,7 +107,7 @@ export async function ensureReports(db: Database) {
           "prisma/migrations/" + name + "/migration.sql",
           "utf8",
         );
-        for (const statement of ddl.split(/;\n(?=CREATE|ALTER|UPDATE)/))
+        for (const statement of ddl.split(/;\n(?=CREATE|ALTER|UPDATE|INSERT)/))
           await q(Prisma.raw(statement));
         await q(
           sql`INSERT INTO "_relay_versions" VALUES (${name}) RETURNING name`,

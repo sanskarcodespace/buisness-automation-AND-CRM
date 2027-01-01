@@ -74,6 +74,7 @@ model PasswordReset {
 }
 
 model Organisation {
+  subscription Subscription?
   archived Boolean @default(false)
   revision Int @default(0)
   rotation Int @default(0)
@@ -578,6 +579,7 @@ model Workflow {
 }
 
 model FlowRun {
+ metered Boolean @default(false)
  finished DateTime? @db.Timestamptz(6)
  id String @id @default(dbgenerated("gen_random_uuid()::text"))
  org String
@@ -689,4 +691,42 @@ model AccessKey {
   used DateTime? @db.Timestamptz(6)
   member Membership @relation(fields:[uid,org], references:[uid,org], onDelete:Cascade)
   @@index([org])
+}
+
+model PlanQuota {
+  tier String @id
+  caps Json
+}
+model Subscription {
+  org String @id
+  workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade)
+  tier String @default("Enterprise")
+  status String @default("Trial")
+  cycle String @default("Monthly")
+  due DateTime? @default(dbgenerated("now() + interval '14 days'")) @db.Timestamptz(6)
+  method String @default("None")
+  details Json @default("{}")
+  tax Int @default(0)
+  version Int @default(0)
+  usage Json @default("{}")
+  bucket String @default(dbgenerated("to_char(now() AT TIME ZONE 'UTC','YYYY-MM')"))
+  events BillingEvent[]
+  @@index([due])
+}
+model BillingEvent {
+  org String
+  subscription Subscription @relation(fields:[org],references:[org],onDelete:Cascade)
+  id String
+  kind String
+  tier String
+  cycle String
+  state String
+  total Int
+  tax Int
+  details Json
+  method String
+  created DateTime @default(now()) @db.Timestamptz(6)
+  reference String?
+  @@id([org,id])
+  @@index([org,created])
 }

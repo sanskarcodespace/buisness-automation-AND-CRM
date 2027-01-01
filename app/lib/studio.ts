@@ -1,3 +1,4 @@
+import {quotaProblem} from "./entitlements";
 import { mail } from "./mail";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -90,9 +91,9 @@ export async function studio(
       });
     } catch (e) {
       const error =
-        e instanceof Problem
+        quotaProblem(e)?.message??(e instanceof Problem
           ? e.message
-          : "Unable to extract text. Check the file or public HTTPS address.";
+          : "Unable to extract text. Check the file or public HTTPS address.");
       await q(
         sql`UPDATE "KnowledgeSource" SET state='Failed',error=${error} WHERE org=${org} AND id=${key} RETURNING id`,
       );

@@ -1,3 +1,4 @@
+import {feature} from "./entitlements";
 import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
 import { sql, type Database, type Query } from "./db";
@@ -147,6 +148,7 @@ export async function campaigns(db: Database, uid: string, raw: unknown) {
         sql`SELECT * FROM "Campaign" WHERE org=${org} AND id=${id || ""} FOR UPDATE`,
       );
       const key = id || randomUUID();
+      if (!["archive","delete","cancel","pause","mute","unmute"].includes(k)) await feature(q,org,"campaigns");
       if (c) validate(c);
       if (k === "workflowTest") {
         check(dev() && !id && !c, "Development only");
@@ -449,6 +451,7 @@ export async function campaignTick(db: Database) {
     if (!j) return;
     await q(sql`SAVEPOINT campaign_batch`);
     try {
+      await feature(q,j.org,"campaigns");
       await execute(q, j);
     } catch (e) {
       await q(sql`ROLLBACK TO SAVEPOINT campaign_batch`);

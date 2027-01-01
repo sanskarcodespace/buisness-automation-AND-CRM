@@ -1,3 +1,4 @@
+import { useRouter } from "next/navigation";
 import { useState, useRef } from "react";
 import { plans, discount, industries, channels } from "./data";
 import {
@@ -11,7 +12,8 @@ import {
 } from "lucide-react";
 const money = (v: number) =>
   "₹" + v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-export function Commerce({ preview }: { preview: (s: string) => void }) {
+export function Commerce() {
+  const router=useRouter();
   const [values, set] = useState(["500", "5", "8", "5000", "2499"]),
     [annual, toggle] = useState(false);
   const [n, r, t, v, c] = values.map(Number),
@@ -73,7 +75,7 @@ export function Commerce({ preview }: { preview: (s: string) => void }) {
       </section>
       <section className="tint" id="pricing">
         <h2>Plans for every stage</h2>
-        <p>Proposed pricing · AI and messaging usage may cost extra.</p>
+        <p>14-day trial · Simulated billing only. No real charges.</p>
         <div className="tabs row">
           {["Monthly", "Yearly · Save " + discount + "%"].map((s, i) => (
             <button
@@ -96,7 +98,11 @@ export function Commerce({ preview }: { preview: (s: string) => void }) {
               / {annual ? "year" : "month"}
               <button
                 className={i === 1 ? "primary" : "outline"}
-                onClick={() => preview(name + " plan")}
+                onClick={() => {
+                  const path="/dashboard?view=billing&plan="+name+"&cycle="+(annual?"Annual":"Monthly")
+                  try {sessionStorage.setItem("relay.plan",path)} catch {}
+                  router.push("/signup")
+                }}
               >
                 Explore {name}
               </button>
@@ -113,7 +119,7 @@ export function Commerce({ preview }: { preview: (s: string) => void }) {
                   ? "Billed annually at " +
                     money(cost * (1 - discount / 100)) +
                     " per month."
-                  : "Proposed monthly billing."}
+                  : "Simulated monthly billing."}
               </details>
             </div>
           ))}
@@ -150,7 +156,7 @@ function respond(q: string) {
   if (/plan|price|pricing|cost|₹|free/i.test(q))
     return (
       plans.map((p) => p[0] + " " + money(p[1])).join(", ") +
-      " per month. Proposed rates exclude usage fees."
+      " per month. Simulation only. No real charges."
     );
   if (/industr|business|estate|health|fitness|salon/i.test(q))
     return (

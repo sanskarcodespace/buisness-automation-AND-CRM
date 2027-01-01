@@ -1,3 +1,4 @@
+import {feature,meter,quotaProblem} from "./entitlements";
 import { deliver } from "./n8n";
 import { envelope } from "./n8n-model";
 import { randomUUID as uuid, randomBytes } from "node:crypto";
@@ -32,6 +33,7 @@ const input = z
   .strict();
 type Payload = z.infer<typeof input> & { contact?: string };
 type Job = {
+  metered:boolean;
   created: Date;
   event: string;
   id: string;
@@ -161,6 +163,7 @@ export async function workflows(
     if (a.kind === "test") return preview(g, input.parse(a.payload));
     const name = z.string().trim().min(1).max(90).parse(a.name);
     return db.transaction(async (tx) => {
+      if(state==="Active")await feature(tx,org,"runs");
       if (!a.id) {
         const id = uuid();
         await tx(
@@ -394,6 +397,12 @@ ON CONFLICT DO NOTHING RETURNING id`);
       await q(sql`SELECT set_config('relay.processing','on',true)`);
       await q(sql`SAVEPOINT relay_step`);
       try {
+        if (!j.metered) {
+          await meter(q,j.org,"runs");
+          await q(sql`UPDATE "FlowRun" SET metered=true WHERE id=${j.id} AND org=${j.org} RETURNING id`);
+          await q(sql`RELEASE SAVEPOINT relay_step`);
+          await q(sql`SAVEPOINT relay_step`);
+        } else await feature(q,j.org,"runs");
         const { next, delay, log } = await execute(q, j, provider);
         await q(
           sql`UPDATE "FlowRun" SET logs=logs||${json([log])}::jsonb,state=${next ? "Queued" : "Completed"},step=${next || ""},payload=${json(j.payload)}::jsonb,due=now()+${delay}::int*interval '1 minute' WHERE id=${j.id} RETURNING id`,
@@ -401,7 +410,7 @@ ON CONFLICT DO NOTHING RETURNING id`);
       } catch (e) {
         await q(sql`ROLLBACK TO SAVEPOINT relay_step`);
         await q(
-          sql`UPDATE "FlowRun" SET state='Failed',logs=logs||${json(["Failed · " + safe(e)])}::jsonb WHERE id=${j.id} RETURNING id`,
+          sql`UPDATE "FlowRun" SET state='Failed',logs=logs||${json(["Failed · " + safe(quotaProblem(e)??e)])}::jsonb WHERE id=${j.id} RETURNING id`,
         );
       }
       return true;
