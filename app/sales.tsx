@@ -1,3 +1,4 @@
+import { amount, inr } from "./lib/plans";
 import { useRouter } from "next/navigation";
 import { useState, useRef } from "react";
 import { plans, discount, industries, channels } from "./data";
@@ -93,7 +94,7 @@ export function Commerce() {
               {i === 1 && <span className="tag">Recommended</span>}
               <h3>{name}</h3>
               <strong className="number">
-                {money(annual ? cost * 12 * (1 - discount / 100) : cost)}
+                {annual && cost ? inr(amount(name, "Annual")) : money(cost)}
               </strong>{" "}
               / {annual ? "year" : "month"}
               <button
@@ -117,7 +118,7 @@ export function Commerce() {
                 {features.split("|")[0].toLowerCase()}.{" "}
                 {annual
                   ? "Billed annually at " +
-                    money(cost * (1 - discount / 100)) +
+                    (cost ? inr(amount(name, "Annual") / 12) : money(0)) +
                     " per month."
                   : "Simulated monthly billing."}
               </details>

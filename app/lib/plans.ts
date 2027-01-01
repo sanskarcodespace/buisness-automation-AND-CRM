@@ -1,3 +1,4 @@
+import { settingsTime } from "./settings-time";
 export const tiers = ["Free", "Starter", "Professional", "Enterprise"] as const;
 export type Tier = (typeof tiers)[number];
 export const discount = 20;
@@ -167,8 +168,9 @@ export const scenarios = [
   "Invoice PDF",
 ] as const;
 export function invoiceData(r: Receipt, zone: string) {
-  const time = new Date(r.created).toLocaleString("en-IN", { timeZone: zone });
+  const time = settingsTime({ zone }, "workspace")(new Date(r.created).toISOString());
   return {
+    invoice: true,
     context: [
       ["Simulation", "No payment collected"],
       ["Invoice", r.id],
@@ -182,8 +184,8 @@ export function invoiceData(r: Receipt, zone: string) {
     headers: ["Description", "Amount ₹"],
     rows: [
       [r.tier + " · " + r.cycle, (r.total - r.tax) / 100],
-      ["Tax " + (r.details.rate ?? 0) + "%", r.tax / 100],
-      ["Total INR", r.total / 100],
+      ["Simulated tax " + (r.details.rate ?? 0) + "%", r.tax / 100],
+      ["Total", r.total / 100],
     ],
   };
 }

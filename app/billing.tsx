@@ -64,7 +64,11 @@ export default function Billing({ b, lab }: { b: Board; lab: boolean }) {
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
     [notice, tell] = useState(""),
+    [preview, showPreview] = useState<{ url: string; id: string }>(),
     [results, save] = useState<Record<string, string>>({});
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview.url);
+  }, [preview]);
   const sequence = useRef(0),
     pending = useRef(false);
   const load = useCallback(async () => {
@@ -103,6 +107,7 @@ export default function Billing({ b, lab }: { b: Board; lab: boolean }) {
     fail("");
     tell("");
     const scenario = String((extra as { scenario?: string }).scenario);
+    if (scenario === "Invoice PDF") showPreview(undefined);
     if (kind === "lab") save((prev) => ({ ...prev, [scenario]: "Running…" }));
     try {
       const result = await request(org, kind, {
@@ -112,7 +117,11 @@ export default function Billing({ b, lab }: { b: Board; lab: boolean }) {
         ...extra,
       });
       if (kind === "lab") {
-        if (result.invoice) await invoice(result.invoice, b.profile.zone);
+        if (scenario === "Invoice PDF") {
+          const bytes = Uint8Array.from(atob(result.preview), (ch) => ch.charCodeAt(0));
+          const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+          showPreview({ url, id: result.invoice.id });
+        }
         save((prev) => ({ ...prev, [scenario]: "Passed · " + result.result }));
         return;
       }
@@ -605,10 +614,24 @@ export default function Billing({ b, lab }: { b: Board; lab: boolean }) {
                 >
                   {s}
                 </button>
-                <small role="status">{results[s]}</small>
+                <small role="status" style={{ overflowWrap: "anywhere" }}>{results[s]}</small>
+                {s === "Invoice PDF" && preview && (
+                  <a className="dbtn" href="#invoice-preview">Preview invoice</a>
+                )}
               </div>
             ))}
           </div>
+          {preview && (
+            <section id="invoice-preview" style={{ scrollMarginTop: 90 }}>
+              <h3>Sample invoice · Simulation only</h3>
+              <div className="btools">
+                <a className="dbtn" target="_blank" rel="noopener noreferrer" href={preview.url}>Open PDF</a>
+                <a className="dbtn" href={preview.url} download={"Relay-SIM-" + preview.id + ".pdf"}>Download PDF</a>
+              </div>
+              <iframe title="Isolated invoice preview" src={preview.url}
+                style={{ width: "100%", height: "65vh", border: 0, marginTop: 12 }} />
+            </section>
+          )}
         </section>
       )}
     </div>

@@ -1,5 +1,5 @@
 const a = require("node:assert/strict");
-const { billingLab } = require("../.test-build/billing-lab");
+const { billingLab, validateInvoice } = require("../.test-build/billing-lab");
 const { scenarios, level, invoiceData } = require("../.test-build/plans");
 const { simulation } = require("../.test-build/payments");
 const { pdf } = require("../.test-build/report-export");
@@ -24,7 +24,20 @@ async function run() {
   for (const scenario of scenarios) {
     const r = await billingLab(scenario);
     a.ok(r.result);
-    if (r.invoice) {
+    if (scenario === "Invoice PDF") {
+      a.match(r.result, /Native PDF verified/);
+      a.ok(r.result.includes(r.invoice.id));
+      const preview = new Uint8Array(Buffer.from(r.preview, "base64"));
+      await validateInvoice(preview, r.invoice.id);
+      await a.rejects(validateInvoice(preview.slice(0, -20), r.invoice.id));
+      await a.rejects(validateInvoice(preview, "wrong-number"));
+      const { amount, inr } = require("../.test-build/plans");
+      a.equal(inr(amount("Starter", "Annual")), "₹9,590.40");
+      a.equal(inr(amount("Starter", "Annual") / 12), "₹799.20");
+      for (const change of [{tier:"Free"}, {total:117881}, {tax:17981}, {created:"2026-12-31T18:29:59Z"}]) {
+        const altered = await pdf(invoiceData({...r.invoice,...change}, "Asia/Kolkata"));
+        await a.rejects(validateInvoice(altered, r.invoice.id));
+      }
       const bytes = await pdf(
         invoiceData(r.invoice, "Asia/Kolkata"),
         "Simulation invoice",

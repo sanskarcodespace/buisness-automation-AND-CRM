@@ -1,10 +1,11 @@
+import { pdf } from "./report-export";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { sql, embedded } from "./db";
 import { Problem } from "./auth";
 import { simulation, type PaymentProvider } from "./payments";
 import { billing, billingTick } from "./billing";
-import { scenarios, type Summary } from "./plans";
+import { invoiceData, scenarios, type Summary } from "./plans";
 import { quotaProblem } from "./entitlements";
 function check(ok: unknown) {
   if (!ok) throw new Problem("Unexpected simulation result.", 500);
@@ -155,11 +156,41 @@ export async function billingLab(input: unknown) {
       check(data.history[0].total === -invoice.total && data.tier === "Free");
       return { result: "Full reversal recorded with the original tax amount." };
     }
-    return {
-      result: "Payment accepted. INR 999 plus 18% simulated tax.",
-      invoice: name === "Invoice PDF" ? invoice : undefined,
-    };
+    if (name === "Invoice PDF") {
+      check(invoice.id === id && invoice.tier === "Starter" && invoice.cycle === "Monthly");
+      check(invoice.tax === 17982 && invoice.details.rate === 18);
+      // Exercise midnight rollover in a disposable fixture only.
+      const sample = { ...invoice, created: "2026-12-31T18:30:00.000Z" };
+      const bytes = await pdf(invoiceData(sample, "Asia/Kolkata"), "Simulated invoice");
+      await validateInvoice(bytes, id);
+      return {
+        result: "Native PDF verified · Invoice " + id +
+          " · Starter Monthly · 01/01/2027 00:00:00 Asia/Kolkata · Subtotal ₹999.00 · Simulated tax (18%) ₹179.82 · Total ₹1,178.82",
+        invoice: sample,
+        preview: Buffer.from(bytes).toString("base64"),
+      };
+    }
+    return { result: "Payment accepted. INR 999 plus 18% simulated tax." };
   } finally {
     await db.close();
+  }
+}
+
+// Read the generated document independently of the invoice renderer.
+export async function validateInvoice(bytes: Uint8Array, id: string) {
+  const raw = Buffer.from(bytes).toString("latin1");
+  check(raw.startsWith("%PDF-") && /startxref\s+\d+\s+%%EOF\s*$/.test(raw));
+  const { extractText } = await import("unpdf");
+  const { totalPages, text } = await extractText(bytes.slice(), { mergePages: true });
+  check(totalPages === 1);
+  const content = text.replace(/\s+/g, " ");
+  for (const field of [
+    "Invoice: " + id,
+    "Issued: 01/01/2027 · 00:00:00 Asia/Kolkata",
+    "Starter · Monthly INR 999.00",
+    "Simulated tax 18% INR 179.82",
+    "Total INR 1,178.82",
+  ]) {
+    if (!content.includes(field)) throw new Problem("PDF validation failed for " + field, 500);
   }
 }

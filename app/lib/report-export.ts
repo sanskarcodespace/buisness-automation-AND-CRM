@@ -1,6 +1,7 @@
 import type { Settings } from "./insight-model";
 type Cell = string | number | null;
 export type ReportData = {
+  invoice?: boolean;
   headers: string[];
   rows: Cell[][];
   context: string[][];
@@ -68,7 +69,7 @@ export async function workbook({ headers, rows, context }: ReportData) {
     write(book, { type: "array", bookType: "xlsx", compression: true }),
   );
 }
-export async function pdf({ headers, rows, context }: ReportData, title="Performance report") {
+export async function pdf({ headers, rows, context, invoice }: ReportData, title="Performance report") {
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const doc = await PDFDocument.create();
   doc.setTitle("Relay · "+title);
@@ -125,10 +126,11 @@ export async function pdf({ headers, rows, context }: ReportData, title="Perform
       await text("RELAY    /    "+title, 30, 555, 580, true, 17);
       await text("Page " + doc.getPageCount(), 754, 555, 60);
       y = 529;
-      for (const line of parts(
-        context.map(([k, v]) => k + ": " + v).join("   ·   "),
-        124,
-      )) {
+      const fields = context.map(([k, v]) => k + ": " + v);
+      const lines = invoice
+        ? fields.flatMap((field) => parts(field, 124))
+        : parts(fields.join("   ·   "), 124);
+      for (const line of lines) {
         await text(line, 30, y, 782, false, 9);
         y -= 15;
       }
@@ -158,7 +160,7 @@ export async function pdf({ headers, rows, context }: ReportData, title="Perform
             const value =
               typeof n === "number"
                 ? (m.includes("₹") ? "INR " : "") +
-                  n.toLocaleString("en-IN", { maximumFractionDigits: 2 }) +
+                  n.toLocaleString("en-IN", { minimumFractionDigits: invoice ? 2 : 0, maximumFractionDigits: 2 }) +
                   (m.endsWith("%") ? "%" : "")
                 : "—";
             await text(value, 260 + j * 139, y, 132, i === 0);
