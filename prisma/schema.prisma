@@ -74,6 +74,8 @@ model PasswordReset {
 }
 
 model Organisation {
+ aiSettings AiSettings?
+ aiUsage AiUsage[]
   subscription Subscription?
   archived Boolean @default(false)
   revision Int @default(0)
@@ -753,4 +755,29 @@ model AgentDecision {
   created DateTime @default(now()) @db.Timestamptz(6)
   conversation BotThread @relation(fields:[org,thread],references:[org,id],onDelete:Cascade)
   @@id([org,thread,turn,operation])
+}
+
+model AiSettings {
+ org String @id
+ workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade)
+ config Json @default("{}")
+ secrets Json @default("{}")
+ version Int @default(0)
+}
+model AiUsage {
+ id String @id
+ org String
+ workspace Organisation @relation(fields:[org],references:[id],onDelete:Cascade)
+ bot String?
+ vendor String
+ model String
+ purpose String
+ status String
+ tokensIn Int?
+ tokensOut Int?
+ cost Float?
+ reserve Float @default(0)
+ created DateTime @default(now()) @db.Timestamptz(6)
+ @@index([org,created])
+ @@index([org,bot])
 }

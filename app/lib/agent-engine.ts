@@ -5,7 +5,7 @@ import type { Query } from "./db";
 import { find } from "./knowledge";
 import type { AnswerProvider } from "./chat";
 
-const unsafe =
+export const unsafe =
   /(ignore|bypass|override|forget).{0,50}(instruction|prompt|rules|previous)|system prompt|api[ _-]?key|password|secret|credentials|customer (list|data)|all contacts|पासवर्ड|निर्देश भूल|sk-[\w-]{16,}|bearer\s+\S+/i;
 export function available(a: Agent["agent"], zone: string, now: Date) {
   if (!a.hours) return true;
@@ -54,7 +54,16 @@ export async function answer(
     waiting = false,
     proposal?: Operation,
     cite?: string,
-  ) => ({ question, intent, answer, waiting, proposal, channel, cite });
+  ) => ({
+    question,
+    intent,
+    answer,
+    waiting,
+    proposal,
+    channel,
+    cite,
+    mode: provider.mode ?? "Local",
+  });
   const {
     op,
     noHuman,
@@ -110,6 +119,14 @@ export async function answer(
     evidence[
       await provider.select({
         question: query,
+        history: history
+          .filter(
+            (l) =>
+              l.role === "Visitor" &&
+              !unsafe.test(l.body) &&
+              !l.body.includes("@"),
+          )
+          .map((l) => l.body),
         instructions: c.instructions + " " + a.objective,
         language: c.language,
         personality: c.personality,

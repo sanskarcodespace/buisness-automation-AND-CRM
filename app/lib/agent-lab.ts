@@ -1,3 +1,4 @@
+import { providerLab } from "./ai-lab";
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { embedded, sql } from "./db";
@@ -149,7 +150,7 @@ export async function agentLab() {
     config.agent.workflow = flow;
     const run = (change: object) => agents(db, uid, org, change);
     const saved = await run({ kind: "publish", config });
-    if (!("id" in saved)) throw Error("publish");
+    if (!("id" in saved) || !saved.id) throw Error("publish");
     const bot = saved.id;
     const list = await run({ kind: "list" });
     pass("Library isolation", "items" in list && list.items?.length === 1);
@@ -405,6 +406,19 @@ export async function agentLab() {
         location: "Faridabad",
       });
     };
+    const suggestion = await run({
+      kind: "assist",
+      operation: "Summary",
+      confirm: true,
+      id: bot,
+      version: 1,
+      thread: t.id,
+      turn: t.inbound,
+    });
+    pass(
+      "Local summary review",
+      "result" in suggestion && suggestion.result?.includes("Local"),
+    );
     await rejects("Confirmation required", () => act("Qualify", false));
     for (const action of [
       "Qualify",
@@ -462,6 +476,7 @@ export async function agentLab() {
       available(hours, "Asia/Kolkata", new Date("2027-01-04T19:00Z")) &&
         !available(hours, "Asia/Kolkata", new Date("2027-01-04T21:00Z")),
     );
+    await providerLab(q, org, other, uid, bot, config, pass);
     return { checks };
   } finally {
     await db.close();

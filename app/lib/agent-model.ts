@@ -1,3 +1,4 @@
+import { vendors } from "./ai-model";
 import { z } from "zod";
 import { configuration, fresh, type Line } from "./bot-model";
 export const roles = [
@@ -33,6 +34,7 @@ export type Operation = (typeof operations)[number];
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const options = z
   .object({
+    provider: z.enum(["Local", "Default", ...vendors]).optional(),
     role: z.enum(roles),
     industry: z.enum(Object.keys(industries) as [string, ...string[]]),
     description: z.string().max(300),
@@ -63,6 +65,7 @@ export type Entry = {
   paused: boolean;
 };
 export type Turn = {
+  mode?: string;
   question: string;
   answer: string;
   intent: string;
@@ -85,6 +88,7 @@ export function template(
     name: role + " Agent",
     greeting: "Welcome! How can our " + industry.toLowerCase() + " team help?",
     agent: {
+      provider: "Default",
       role,
       industry,
       description: industry + " · " + role,

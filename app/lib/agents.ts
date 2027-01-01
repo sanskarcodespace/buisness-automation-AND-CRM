@@ -11,7 +11,9 @@ import {
   type Agent,
   type Entry,
 } from "./agent-model";
-import { answer } from "./agent-engine";
+import { interpret } from "./agent-intent";
+import { answer, unsafe } from "./agent-engine";
+import { assistant, settings } from "./ai-service";
 import { local } from "./chat";
 import { channels } from "./mail-model";
 import { mail } from "./mail";
@@ -61,6 +63,12 @@ export async function agents(
     const canFlow = role !== "MANAGER" && !profile.denied.includes("Workflows");
     const canInbox = !profile.denied.includes("Inbox");
     const canCRM = !profile.denied.includes("CRM");
+    if (
+      ["providers", "configure", "policy", "probe", "remove"].includes(
+        String(a.kind),
+      )
+    )
+      return settings(q, org, uid, profile.zone, a);
     if (a.kind === "list") {
       const items = await q<Entry>(
         sql`SELECT id,draft,published,version,published IS NULL AND EXISTS (SELECT 1 FROM "AgentVersion" v WHERE v.org=b.org AND v.bot=b.id AND operation='publish') AS paused FROM "Chatbot" b WHERE org=${org} AND draft ? 'agent' ORDER BY modified DESC`,
@@ -109,6 +117,18 @@ export async function agents(
       await validate(q, org, c, canFlow);
       const history = z.array(z.string().max(500)).max(10).parse(a.history);
       const channel = z.enum(channels).parse(a.channel);
+      const agentId = a.id ? id.parse(a.id) : null;
+      if (
+        agentId &&
+        !(
+          await q(
+            sql`SELECT id FROM "Chatbot" WHERE org=${org} AND id=${agentId} AND draft ? 'agent'`,
+          )
+        ).length
+      )
+        throw new Problem("Agent unavailable.", 404);
+      if (a.live === true)
+        await authorize(q, uid, org, "manage", "Integrations");
       return answer(
         q,
         org,
@@ -116,7 +136,9 @@ export async function agents(
         z.string().trim().min(1).max(500).parse(a.text),
         history.map((body) => ({ role: "Visitor", body })),
         profile.zone,
-        local,
+        a.live === true
+          ? assistant(q, org, agentId, c, profile.zone, "Playground")
+          : local,
         channel,
       );
     }
@@ -139,9 +161,83 @@ export async function agents(
       const [usage] = await q(
         sql`SELECT count(*)::int replies,count(*) FILTER(WHERE m->>'intent'='Unanswered')::int unanswered,round(avg((m->>'ms')::numeric))::int latency FROM "BotThread" t CROSS JOIN LATERAL jsonb_array_elements(t.messages) m WHERE t.org=${org} AND t.bot=${key} AND m->>'role'='Bot'`,
       );
-      return { versions, threads, stats: { ...stats, ...usage } };
+      const [ai] = await q(
+        sql`SELECT count(*)::int calls,sum("tokensIn"+"tokensOut")::float8 tokens,sum(cost)::float8 cost,count(*) FILTER(WHERE "tokensIn" IS NULL OR "tokensOut" IS NULL)::int missing FROM "AiUsage" WHERE org=${org} AND bot=${key}`,
+      );
+      return { versions, threads, stats: { ...stats, ...usage, ...ai } };
     }
     if (bot && version.parse(a.version) !== bot.version) throw conflict();
+    if (a.kind === "assist" && bot?.published) {
+      const c = bot.published;
+      await authorize(q, uid, org, "manage", "Integrations");
+      await authorize(q, uid, org, "assign", "Inbox");
+      const op = z.enum(["Qualify", "Summary"]).parse(a.operation);
+      if (a.confirm !== true || !c.agent.actions.includes(op))
+        throw new Problem("Approval required", 403);
+      if (op === "Qualify") await authorize(q, uid, org, "assign", "CRM");
+      const [thread] = await q<{ messages: Line[] }>(
+        sql`SELECT messages FROM "BotThread" WHERE org=${org} AND bot=${key} AND id=${id.parse(a.thread)} AND state<>'Team' AND status<>'Resolved' AND inbound=${z.int().parse(a.turn)}::int FOR SHARE`,
+      );
+      if (!thread) throw conflict();
+      const lines = thread.messages
+        .filter(
+          (m) =>
+            m.role === "Visitor" &&
+            !m.file &&
+            !unsafe.test(m.body) &&
+            !m.body.includes("@"),
+        )
+        .slice(-8)
+        .reverse();
+      const candidates =
+        op === "Summary"
+          ? lines
+          : lines.filter((m) => {
+              const intent = interpret(m.body, c.agent.handoff);
+              return (
+                intent.op === "Qualify" &&
+                !intent.ambiguous &&
+                !intent.cancelled &&
+                !intent.refused
+              );
+            });
+      if (!candidates.length)
+        return {
+          result: "No supported evidence. Review the conversation manually.",
+        };
+      const engine = assistant(q, org, key, c, profile.zone, op);
+      const i = await engine.select({
+        question:
+          op === "Qualify"
+            ? "Select the strongest explicit purchase intent or budget statement"
+            : "Select the key customer request for an extractive summary",
+        personality: c.personality,
+        instructions: c.instructions + " " + c.agent.objective,
+        language: c.language,
+        evidence: candidates.map((m, part) => ({
+          title: "Customer message",
+          body: m.body,
+          url: "",
+          part,
+          kind: "Visitor",
+        })),
+      });
+      await log(q, uid, "ai.review." + op + " · " + key, org);
+      const selected = candidates[i];
+      return {
+        result:
+          engine.mode +
+          " · " +
+          (!selected
+            ? "No supported suggestion"
+            : op === "Qualify"
+              ? "Review for qualification · " + selected.body
+              : "Key request · " +
+                selected.body +
+                " · " +
+                summary(lines.reverse())),
+      };
+    }
     if (a.kind === "execute" && bot?.published) {
       const op = z.enum(operations).parse(a.operation);
       if (a.confirm !== true || !bot.published.agent.actions.includes(op))

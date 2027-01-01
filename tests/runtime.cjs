@@ -2,6 +2,7 @@
 process.env.NODE_ENV = "production";
 process.env.APP_ORIGIN = "https://relay.example";
 for (const key of [
+  "RELAY_AI_LIVE",
   "DATABASE_URL",
   "AUTH_GOOGLE_ID",
   "AUTH_GOOGLE_SECRET",
@@ -171,6 +172,14 @@ function get(path, body, origin = "https://relay.example", revision) {
   a.equal((await get("/dashboard?workspace=unauthorized")).status, 404);
   const { sql } = require("../.test-build/db");
   const [{ uid, org }] = await db.query(sql`SELECT uid,org FROM "Membership"`);
+  const ai=()=>call("agents",{org,change:{kind:"providers"}})
+  const providers=await ai()
+  a.equal(providers.status,200)
+  a.equal(JSON.parse(providers.text).config.primary,"Local")
+  a.equal(JSON.parse(providers.text).live,false)
+  a.equal((await call("agents",{org,change:{kind:"lab"}})).status,403)
+  a.equal((await call("agents",{org:crypto.randomUUID(),change:{kind:"providers"}})).status,403)
+  a.ok((await get("/dashboard?view=providers")).text.includes("AI Providers"))
   const sub=await call("billing",{org,kind:"read"});
   a.equal(sub.status,200);
   a.equal(JSON.parse(sub.text).status,"Trial");
@@ -221,6 +230,7 @@ function get(path, body, origin = "https://relay.example", revision) {
   const setRole = role => db.query(sql`UPDATE "Membership" SET role=${role}::"Role" WHERE uid=${uid} RETURNING uid`);
   await setRole("VIEWER");
   const viewer = await session();
+  a.equal((await ai()).status,403);
   a.equal((await call("billing",{org,kind:"switch",tier:"Starter",cycle:"Monthly",id:crypto.randomUUID(),version:0,confirm:true})).status,403);
   a.deepEqual(JSON.parse((await call("billing",{org,kind:"read"})).text).history,[]);
   a.notEqual(owner.revision,viewer.revision);

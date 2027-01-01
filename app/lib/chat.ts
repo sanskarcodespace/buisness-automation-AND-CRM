@@ -1,3 +1,4 @@
+import { assistant } from "./ai-service";
 import { interpret } from "./agent-intent";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { answer } from "./agent-engine";
@@ -12,7 +13,9 @@ import { find, type Evidence } from "./knowledge";
 
 // Providers select evidence, never return unverified prose.
 export interface AnswerProvider {
+  mode?: string;
   select(context: {
+    history?: string[];
     question: string;
     instructions: string;
     personality: string;
@@ -48,6 +51,7 @@ export async function respond(
   input: z.infer<typeof action>,
   provider: AnswerProvider = local,
   history: Line[] = [],
+  agentId?: string,
 ) {
   const { language, name, logo, color, shape, side, greeting } = c;
   const messages: Line[] = [],
@@ -82,7 +86,16 @@ export async function respond(
       input.text,
       history,
       business?.zone || "UTC",
-      provider,
+      agentId
+        ? assistant(
+            q,
+            org,
+            agentId,
+            c as Agent,
+            business?.zone || "UTC",
+            "Website",
+          )
+        : provider,
     );
     const line = {
       role: "Bot" as const,
@@ -221,6 +234,13 @@ export async function live(db: Database, raw: unknown) {
         )
       : [];
     if (token && !thread) throw new Problem("Session expired.", 410);
+    if (
+      thread &&
+      thread.messages.length >= 119 &&
+      input.text &&
+      thread.state === "Bot"
+    )
+      throw new Problem("Conversation full. Start a new chat.");
     const out = await respond(
       q,
       org,
@@ -230,6 +250,7 @@ export async function live(db: Database, raw: unknown) {
       input,
       local,
       thread?.messages,
+      bot,
     );
     const threadId = thread?.id ?? randomUUID();
     for (const m of out.messages) m.at = new Date().toISOString();

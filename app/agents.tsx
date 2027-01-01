@@ -9,6 +9,7 @@ import {
   MessagesSquare,
   Sparkles,
 } from "lucide-react";
+import { labels, vendors } from "./lib/ai-model";
 import { identityFetch } from "./lib/session-sync";
 import {
   roles,
@@ -219,7 +220,9 @@ export default function Agents({ b, lab }: { b: Board; lab: boolean }) {
         <div>
           <h2>{current ? c.name || "Untitled agent" : "AI Agents"}</h2>
           <small>
-            Local rules · No external AI or messaging · {b.profile.zone}
+            {current ? labels[a.provider ?? "Local"] : "Local rules by default"}{" "}
+            · {b.profile.zone} ·{" "}
+            <a href="/dashboard?view=providers">AI Providers</a>
           </small>
         </div>
         {item && current && (
@@ -266,7 +269,7 @@ export default function Agents({ b, lab }: { b: Board; lab: boolean }) {
       {!lib && !error && <p className="dskeleton">Loading library…</p>}
       {tab === "QA lab" && dev && (
         <section>
-          <h3>Isolated agent checks</h3>
+          <h3>Simulated · Isolated agent and AI provider checks</h3>
           <p>
             Exercise a disposable workspace, website session, CRM, team takeover
             and permission checks. No workspace records or external services are
@@ -502,6 +505,25 @@ export default function Agents({ b, lab }: { b: Board; lab: boolean }) {
             <section>
               <h3>Behaviour & boundaries</h3>
               <label>
+                Provider
+                <select
+                  value={a.provider ?? "Local"}
+                  onChange={(e) =>
+                    change({ provider: e.target.value as typeof a.provider })
+                  }
+                >
+                  {(["Default", "Local", ...vendors] as const).map((v) => (
+                    <option key={v} value={v}>
+                      {labels[v]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <small>
+                Published agents use the enabled model for this provider. Only
+                approved source text can be returned.
+              </small>
+              <label>
                 Business objective
                 <textarea
                   maxLength={500}
@@ -691,7 +713,16 @@ export default function Agents({ b, lab }: { b: Board; lab: boolean }) {
         </>
       )}
       {tab === "Playground" && (
-        <Play org={org} config={c} versions={detail?.versions || []} />
+        <Play
+          id={item?.id}
+          admin={
+            ["OWNER", "ADMIN"].includes(b.role) &&
+            !b.profile.restricted?.includes("Integrations")
+          }
+          org={org}
+          config={c}
+          versions={detail?.versions || []}
+        />
       )}
       {tab === "Versions" && detail && (
         <section>
@@ -737,7 +768,7 @@ export default function Agents({ b, lab }: { b: Board; lab: boolean }) {
                       ...change,
                       id: item.id,
                       version: item.version,
-                      kind: "execute",
+                      kind: "assist" in change ? "assist" : "execute",
                       confirm: true,
                     })
                   ).result,
@@ -751,14 +782,19 @@ export default function Agents({ b, lab }: { b: Board; lab: boolean }) {
   );
 }
 function Play({
+  id,
+  admin,
   org,
   config,
   versions,
 }: {
+  id?: string;
+  admin: boolean;
   org: string;
   config: Agent;
   versions: Detail["versions"];
 }) {
+  const [live, enable] = useState(false);
   const [channel, setChannel] = useState("Website"),
     [compare, choose] = useState(""),
     [text, type] = useState(""),
@@ -839,10 +875,25 @@ function Play({
     wait(true);
     fail("");
     try {
+      if (
+        live &&
+        !confirm(
+          "Use the configured providers for this test? Selected knowledge and redacted text may leave Relay. Usage is metered.",
+        )
+      )
+        return;
       const history = turns.slice(-10).map((row) => row[0].question);
       const answers = await Promise.all(
         [config, ...(other ? [other.config] : [])].map((config) =>
-          api(org, { kind: "test", config, channel, history, text: question }),
+          api(org, {
+            kind: "test",
+            id,
+            live,
+            config,
+            channel,
+            history,
+            text: question,
+          }),
         ),
       );
       save([...turns, answers]);
@@ -862,13 +913,33 @@ function Play({
         </button>
       </div>
       <small>
-        Simulated channels · Draft vs saved revision · No writes or delivery.
-        Each new message resumes local testing after handoff.
+        Simulated channels · No CRM changes or message delivery. Each new
+        message resumes local testing after handoff.
       </small>
+      {admin && (
+        <label>
+          <input
+            type="checkbox"
+            checked={live}
+            disabled={busy}
+            onChange={(e) => enable(e.target.checked)}
+          />
+          Use configured provider · Live if enabled
+        </label>
+      )}
       <fieldset className="apair" disabled={busy}>
-        <label>Simulated channel
-          <select value={channel} onChange={e=>{reset();setChannel(e.target.value)}}>
-            {channels.map(ch=><option key={ch}>{ch}</option>)}
+        <label>
+          Simulated channel
+          <select
+            value={channel}
+            onChange={(e) => {
+              reset();
+              setChannel(e.target.value);
+            }}
+          >
+            {channels.map((ch) => (
+              <option key={ch}>{ch}</option>
+            ))}
           </select>
         </label>
         <label>
@@ -920,7 +991,8 @@ function Play({
               return (
                 <article key={key}>
                   <small>
-                    {j ? "v" + compare : "Draft"} · {r.channel} · {r.intent}
+                    {j ? "v" + compare : "Draft"} · {r.channel} ·{" "}
+                    {r.mode || "Local"} · {r.intent}
                     {r.waiting ? " · Human handoff" : ""}
                   </small>
                   <p>{r.answer}</p>
@@ -1006,8 +1078,11 @@ function Activity({
             "Handed off": rate(s.handoffs),
             Unanswered: s.unanswered,
             "Mean engine time": s.latency == null ? "—" : s.latency + " ms",
-            "Provider tokens": "0 · Local",
-            "API cost": "₹0.00",
+            "Provider attempts": s.calls,
+            "Reported tokens": s.tokens ?? (s.calls ? "Unavailable" : "—"),
+            "Estimated API cost":
+              s.cost == null ? "—" : "₹" + s.cost.toFixed(6),
+            "Missing usage": s.missing,
           }).map(([name, value]) => (
             <div key={name}>
               <small>{name}</small>
@@ -1017,7 +1092,8 @@ function Activity({
         </div>
         <small>
           Resolution and handoff rates use all retained conversations. Leads are
-          distinct linked contacts. Playground excluded.
+          distinct linked contacts. Provider totals include metered playground
+          tests.
         </small>
       </section>
       <section>
@@ -1061,6 +1137,38 @@ function Activity({
                 actions.length > 0 && (
                   <fieldset disabled={busy}>
                     {proposed && <p>Proposed · {proposed}</p>}
+                    {["OWNER", "ADMIN"].includes(b.role) &&
+                      !b.profile.restricted?.includes("Integrations") && (
+                        <div className="btools">
+                          {actions
+                            .filter(
+                              (op) => op === "Summary" || op === "Qualify",
+                            )
+                            .map((op) => (
+                              <button
+                                key={op}
+                                className="dbtn"
+                                onClick={() => {
+                                  if (
+                                    confirm(
+                                      "Request a read-only suggestion? Enabled providers can receive redacted messages and incur usage.",
+                                    )
+                                  )
+                                    void refresh({
+                                      assist: true,
+                                      thread: t.id,
+                                      turn: t.inbound,
+                                      operation: op,
+                                    });
+                                }}
+                              >
+                                {op === "Summary"
+                                  ? "Suggest summary"
+                                  : "Review qualification"}
+                              </button>
+                            ))}
+                        </div>
+                      )}
                     <div className="agrid">
                       {actions.some((op) =>
                         ["Assign", "Appointment", "Follow-up"].includes(op),

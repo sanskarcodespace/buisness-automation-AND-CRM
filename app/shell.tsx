@@ -78,6 +78,7 @@ const Unified = dynamic(() => import("./mail"), {
   ssr: false,
   loading: () => <div className="dp dskeleton">Opening inbox…</div>,
 });
+const Providers = dynamic(()=>import("./providers"),{ssr:false})
 const Agents = dynamic(()=>import("./agents"),{ssr:false,loading:()=> <div className="dp dskeleton">Loading agents…</div>})
 const Studio = dynamic(() => import("./studio"), {
   ssr: false,
@@ -114,7 +115,7 @@ const groups = [
     ],
   ],
   ["Intelligence", ["Analytics", "Reports", "Astra Assistant"]],
-  ["Management", ["Integrations", "Team Members", "Billing", "Settings"]],
+  ["Management", ["Integrations", "AI Providers", "Team Members", "Billing", "Settings"]],
 ] as const;
 const pages = groups.flatMap((g) => [...g[1]] as string[]);
 const icons = [
@@ -133,6 +134,7 @@ const icons = [
   FileText,
   Sparkles,
   Blocks,
+  Bot,
   Users,
   CreditCard,
   Settings,
@@ -844,7 +846,7 @@ export function Shell({
                 </button>
               )}
             </div>
-          ) : page==="AI Agents"&&!demo?<Agents key={b.org} b={b} lab={settingsTab==="agent-tests"}/>:page==="Billing"&&!demo?<Billing key={b.org} b={b} lab={settingsTab==="billing-tests"}/>:page==="Settings"&&!demo?(<Center key={b.org+section} actions={actions} initial={section} go={go}/>):page==="Team Members"&&!demo?(
+          ) : page==="AI Providers"&&!demo?<Providers key={b.org} b={b}/>:page==="AI Agents"&&!demo?<Agents key={b.org} b={b} lab={settingsTab==="agent-tests"}/>:page==="Billing"&&!demo?<Billing key={b.org} b={b} lab={settingsTab==="billing-tests"}/>:page==="Settings"&&!demo?(<Center key={b.org+section} actions={actions} initial={section} go={go}/>):page==="Team Members"&&!demo?(
             <Team key={b.org} b={b}/>
           ) : page === "Tasks" ? (
             <Tasks {...actions} />

@@ -39,7 +39,7 @@ export async function seal(uid: string, secret: string) {
     c.getAuthTag(),
   ]).toString("base64");
 }
-async function open(uid: string, value: string) {
+export async function open(uid: string, value: string) {
   const b = Buffer.from(value, "base64"),
     d = createDecipheriv("aes-256-gcm", await key(), b.subarray(0, 12));
   d.setAAD(Buffer.from(uid));
