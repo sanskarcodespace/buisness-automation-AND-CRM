@@ -23,6 +23,8 @@ export default async function Page({
   }
   const local = process.env.NODE_ENV === "development";
   const start =
+    view==="inbox"?"Unified Inbox":view==="knowledge"?"Knowledge Base":
+    view==="agents"||(local&&(qa==="agents"||qa==="agent-tests"))?"AI Agents":
     view==="billing"||(local&&(qa==="billing"||qa==="billing-tests"))?"Billing":
     local && ["settings","security","security-tests","notifications","developer","workspaces","data"].includes(qa??"")?"Settings":
     local && (qa==="team"||qa==="team-tests")?"Team Members":

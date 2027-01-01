@@ -78,6 +78,7 @@ const Unified = dynamic(() => import("./mail"), {
   ssr: false,
   loading: () => <div className="dp dskeleton">Opening inbox…</div>,
 });
+const Agents = dynamic(()=>import("./agents"),{ssr:false,loading:()=> <div className="dp dskeleton">Loading agents…</div>})
 const Studio = dynamic(() => import("./studio"), {
   ssr: false,
   loading: () => <div className="dp dskeleton">Loading studio…</div>,
@@ -843,7 +844,7 @@ export function Shell({
                 </button>
               )}
             </div>
-          ) : page==="Billing"&&!demo?<Billing key={b.org} b={b} lab={settingsTab==="billing-tests"}/>:page==="Settings"&&!demo?(<Center key={b.org+section} actions={actions} initial={section} go={go}/>):page==="Team Members"&&!demo?(
+          ) : page==="AI Agents"&&!demo?<Agents key={b.org} b={b} lab={settingsTab==="agent-tests"}/>:page==="Billing"&&!demo?<Billing key={b.org} b={b} lab={settingsTab==="billing-tests"}/>:page==="Settings"&&!demo?(<Center key={b.org+section} actions={actions} initial={section} go={go}/>):page==="Team Members"&&!demo?(
             <Team key={b.org} b={b}/>
           ) : page === "Tasks" ? (
             <Tasks {...actions} />

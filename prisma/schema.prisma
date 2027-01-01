@@ -476,6 +476,7 @@ model LeadScore {
 }
 
 model Chatbot {
+  revisions AgentVersion[]
   id String @id
   org String
   draft Json
@@ -513,6 +514,7 @@ model Passage {
   @@index([terms],type: Gin)
 }
 model BotThread {
+  decisions AgentDecision[]
  resolved DateTime? @db.Timestamptz(6)
  escalated Boolean @default(false)
   assignee String?
@@ -729,4 +731,26 @@ model BillingEvent {
   reference String?
   @@id([org,id])
   @@index([org,created])
+}
+
+model AgentVersion {
+  org String
+  bot String
+  revision Int
+  operation String
+  actor String
+  config Json
+  created DateTime @default(now()) @db.Timestamptz(6)
+  assistant Chatbot @relation(fields:[org,bot],references:[org,id],onDelete:Cascade)
+  @@id([org,bot,revision])
+}
+model AgentDecision {
+  org String
+  thread String
+  turn Int
+  operation String
+  actor String
+  created DateTime @default(now()) @db.Timestamptz(6)
+  conversation BotThread @relation(fields:[org,thread],references:[org,id],onDelete:Cascade)
+  @@id([org,thread,turn,operation])
 }

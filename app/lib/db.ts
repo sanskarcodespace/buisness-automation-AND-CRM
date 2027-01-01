@@ -97,7 +97,7 @@ export async function ensureReports(db: Database) {
     return;
   return (ready ??= db
     .transaction(async (q) => {
-      for (const name of ["202612310002_reports", "202612310003_team","202612310004_session_scope","202701010001_settings","202701010002_billing"]) {
+      for (const name of ["202612310002_reports", "202612310003_team","202612310004_session_scope","202701010001_settings","202701010002_billing","202701010003_agents"]) {
         if (
           (await q(sql`SELECT name FROM "_relay_versions" WHERE name=${name}`))
             .length

@@ -137,7 +137,7 @@ export type Thread = {
   messages: Line[];
   modified: string;
 };
-export type Skin = Pick<
+export type Skin = {canCapture?:boolean} & Pick<
   Config,
   "color" | "name" | "language" | "greeting" | "logo" | "side" | "shape"
 >;

@@ -447,6 +447,22 @@ function Conversation(
     [file, attach] = useState<Upload>(),
     [error, fail] = useState(""),
     [saved, library] = useState(false);
+  const [agents,agentsList]=useState<{name:string;id:string}[]>()
+  const [agent,chooseAgent]=useState("")
+  const [question,ask]=useState("")
+  const [testing,test]=useState(false)
+  async function simulateAgent(){
+    test(true)
+    fail("")
+    try {
+      if(!agents) agentsList(await post("/api/identity/agents",{org:b.org,change:{kind:"simulators"}}))
+      else {
+        const turn=await post<import("../lib/agent-model").Turn>("/api/identity/agents",{org:b.org,change:{kind:"simulate",id:agent,text:question,channel:t.channel}})
+        if(t.state==="Bot"&&t.status!=="Resolved")await act({kind:"agent",turn})
+        ask("")
+      }
+    }catch(e){fail((e as Error).message)}finally{test(false)}
+  }
   const log = useRef<HTMLDivElement>(null),
     can = b.role !== "VIEWER",
     contact = t.customer;
@@ -484,6 +500,13 @@ function Conversation(
           </button>
         </div>
         <div className="om-bar om-row">
+          {local&&t.state==="Bot"&&t.status!=="Resolved"&&["OWNER","ADMIN","MANAGER"].includes(b.role)&&!b.profile.restricted?.includes("Studio")&&
+          <details><summary>Test AI agent</summary>
+          {agents?.length===0?<small>Publish an agent first.</small>:<>
+          {agents&&<><select aria-label="Published agent" value={agent} onChange={e=>chooseAgent(e.target.value)}><option value="">Choose agent</option>{agents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <input maxLength={500} placeholder="Simulated visitor message" value={question} onChange={e=>ask(e.target.value)}/></>}
+          <button disabled={busy||testing||!!agents&&(!agent||!question.trim())} onClick={simulateAgent}>{agents?"Simulate":"Load published agents"}</button></>}
+          </details>}
           <small>
             {t.assignee ? author(t.assignee) : "Unassigned"} · {t.priority}
           </small>

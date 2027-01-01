@@ -105,6 +105,7 @@ export async function POST(
       q = db.query;
     if (
       [
+        "agents",
         "billing",
         "settings",
         "workspace",
@@ -198,6 +199,18 @@ export async function POST(
         return reply(await mail(db, u.uid, body.org, body.change));
       }
       await limit(q, "save:" + u.uid, 300);
+      if(action==="agents"){
+        if(!u.done)throw new Problem("Complete onboarding first.",403)
+        if((body.change as {kind?:string}|undefined)?.kind==="lab"){
+          if(process.env.NODE_ENV!=="development"||!["127.0.0.1","localhost"].includes(req.nextUrl.hostname))throw new Problem("Unavailable",403)
+          await authorize(q,u.uid,z.uuid().parse(body.org),"ownership","Studio")
+          await limit(q,"agent-lab:"+u.uid,20)
+          const {agentLab}=await import("../../../lib/agent-lab")
+          return reply(await agentLab())
+        }
+        const {agents}=await import("../../../lib/agents")
+        return reply(await agents(db,u.uid,body.org,body.change))
+      }
       if (action === "studio") {
         if (!u.done) throw new Problem("Complete onboarding first.", 403);
         return reply(await studio(db, u.uid, body.org, body.change));
@@ -312,7 +325,7 @@ export async function POST(
   } catch (e) {
     if (
       e instanceof z.ZodError &&
-      ["crm", "studio", "inbox", "flows"].includes((await params).action)
+      ["crm", "agents", "studio", "inbox", "flows"].includes((await params).action)
     ) {
       const issue = e.issues[0];
       return reply(

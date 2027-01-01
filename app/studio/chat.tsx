@@ -257,7 +257,7 @@ export default function Chat({
           <div className="rb-options">
             {[
               ...options,
-              { id: "Capture", label: l[3] },
+              ...(skin.canCapture===false?[]:[{ id: "Capture", label: l[3] }]),
               { id: "Handoff", label: l[2] },
             ].map((v) => (
               <button

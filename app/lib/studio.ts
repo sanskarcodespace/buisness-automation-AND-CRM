@@ -35,7 +35,7 @@ export async function studio(
   if (a.kind === "list") {
     if (role === "VIEWER") return { bots: [], sources: [] };
     const bots = await q(
-      sql`SELECT id,draft,published,version FROM "Chatbot" WHERE org=${org} ORDER BY modified DESC`,
+      sql`SELECT id,draft,published,version FROM "Chatbot" WHERE org=${org} AND NOT (draft ? 'agent') ORDER BY modified DESC`,
     );
     const sources = await q(
       sql`SELECT id,title,url,kind,state,error,modified FROM "KnowledgeSource" WHERE org=${org} ORDER BY modified DESC`,
@@ -128,7 +128,7 @@ export async function studio(
     const key = a.id ? id.parse(a.id) : randomUUID();
     if (a.kind === "delete") {
       const [removed] = await tx(
-        sql`DELETE FROM "Chatbot" WHERE org=${org} AND id=${key} AND version=${z.int().parse(a.version)}::int RETURNING id`,
+        sql`DELETE FROM "Chatbot" WHERE org=${org} AND id=${key} AND NOT (draft ? 'agent') AND version=${z.int().parse(a.version)}::int RETURNING id`,
       );
       if (!removed) throw new Problem("Refresh before deleting.", 409);
       return {};
@@ -147,7 +147,7 @@ export async function studio(
       );
     else {
       const [saved] = await tx(
-        sql`UPDATE "Chatbot" SET draft=${json}::jsonb, published=CASE WHEN ${mode === "save"} THEN published ELSE ${mode === "publish" ? json : null}::jsonb END,modified=now(),version=version+1 WHERE org=${org} AND id=${key} AND version=${z.int().parse(a.version)}::int RETURNING id`,
+        sql`UPDATE "Chatbot" SET draft=${json}::jsonb, published=CASE WHEN ${mode === "save"} THEN published ELSE ${mode === "publish" ? json : null}::jsonb END,modified=now(),version=version+1 WHERE org=${org} AND id=${key} AND NOT (draft ? 'agent') AND version=${z.int().parse(a.version)}::int RETURNING id`,
       );
       if (!saved)
         throw new Problem("Assistant changed. Reload and retry.", 409);

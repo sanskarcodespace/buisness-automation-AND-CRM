@@ -18,6 +18,7 @@ export const empty = {
 };
 export type Query = typeof empty;
 export type Command = {
+  turn?:import("../lib/agent-model").Turn;
   kind: string;
   id?: string;
   text?: string;
@@ -103,6 +104,16 @@ export function simulation() {
     }
     if (!t) return;
     switch (a.kind) {
+      case "agent": {
+        const turn=a.turn
+        if(!turn||t.state!=="Bot"||t.status==="Resolved")break
+        t.inbound++
+        t.last=turn.answer
+        t.modified=at
+        t.messages.push({role:"Visitor",body:turn.question,at},{role:"Bot",body:turn.answer,cite:turn.cite,at})
+        if(turn.waiting)t.state="Waiting"
+        break
+      }
       case "seen":
         t.unread = t.inbound - a.inbound!;
         break;

@@ -1,4 +1,6 @@
 import { randomUUID, randomBytes, createHash } from "node:crypto";
+import { answer } from "./agent-engine";
+import type { Agent } from "./agent-model";
 import { attach, upload } from "./mail";
 import { z } from "zod";
 import { sql, type Database, type Query } from "./db";
@@ -44,6 +46,7 @@ export async function respond(
   state: string,
   input: z.infer<typeof action>,
   provider: AnswerProvider = local,
+  history: Line[] = [],
 ) {
   const { language, name, logo, color, shape, side, greeting } = c;
   const messages: Line[] = [],
@@ -51,7 +54,42 @@ export async function respond(
   let capture = false;
   const say = (body: string) => messages.push({ role: "Bot", body });
   const ask = (body: string) => messages.push({ role: "Visitor", body });
-  if (input.attachment) {
+  const agent = (c as Partial<Agent>).agent;
+  if (
+    agent &&
+    (input.lead || input.choice === "Capture") &&
+    (!agent.actions.includes("Capture") || state !== "Bot")
+  )
+    throw new Problem("Contact capture unavailable.");
+  if (agent && state !== "Bot" && input.choice)
+    throw new Problem("Your conversation is with the team.");
+  if (agent && input.text && state === "Bot") {
+    ask(input.text);
+    const started = performance.now();
+    const [business] = await q<{ zone: string }>(
+      sql`SELECT data->>'zone' zone FROM "BusinessProfile" WHERE org=${org}`,
+    );
+    const result = await answer(
+      q,
+      org,
+      c as Agent,
+      input.text,
+      history,
+      business?.zone || "UTC",
+      provider,
+    );
+    const line = {
+      role: "Bot" as const,
+      body: result.answer,
+      cite: result.cite,
+      intent: result.intent,
+      proposal: result.proposal,
+      ms: Math.round(performance.now() - started),
+    };
+    messages.push(line);
+    if (result.waiting) state = "Waiting";
+    capture = result.proposal === "Capture";
+  } else if (input.attachment) {
     messages.push({
       role: "Visitor",
       body: input.attachment.name,
@@ -123,7 +161,16 @@ export async function respond(
       : [];
   if (node && state === "Bot") options.push({ id: "root", label: labels[6] });
   return {
-    skin: { language, name, logo, color, shape, side, greeting },
+    skin: {
+      language,
+      name,
+      logo,
+      color,
+      shape,
+      side,
+      greeting,
+      ...(agent ? { canCapture: agent.actions.includes("Capture") } : {}),
+    },
     options,
     messages,
     node,
@@ -175,6 +222,8 @@ export async function live(db: Database, raw: unknown) {
       thread?.node || "",
       thread?.state || "Bot",
       input,
+      local,
+      thread?.messages,
     );
     const threadId = thread?.id ?? randomUUID();
     for (const m of out.messages) m.at = new Date().toISOString();

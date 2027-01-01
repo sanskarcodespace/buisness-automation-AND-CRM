@@ -177,3 +177,8 @@ Database counters cover active seats, unarchived contacts and campaigns, retaine
 
 ## Phase 13.1 — Invoice QA
 The development Billing QA lab validates a disposable Starter invoice by parsing its native PDF and serves the same bytes for preview and download. The fixture crosses midnight in Asia/Kolkata. Invoice fields use workspace time and two-decimal INR. Homepage annual totals and monthly equivalents use shared paise pricing. tests/billing.cjs covers truncated PDFs, incorrect invoice numbers, altered amounts, plan and date, and fractional prices.
+
+## Phase 14 — AI Agents
+/dashboard?view=agents uses the Studio management permission. Agents share Chatbot, KnowledgeSource, website sessions, Inbox and subscription counters. Migration 202701010003_agents adds tenant-scoped revisions and unique decisions per thread, inbound turn and action. The chatbot editor excludes agent records. Publishing changes the website widget, saving only changes drafts, and pausing preserves history.
+Local deterministic rules use selected public sources, workspace hours, language, configured phrases, tone and length. Free-text provider guidance is stored. OpenAI/Gemini evidence selectors accept injected transports only, with no live transport, keys or calls configured. Playground and simulated Inbox channels are transient. Activity reports retained website threads only. Visitor forms capture new leads. Confirmed staff actions reuse CRM, Calendar, Inbox and active internal webhook workflows without HTTP or n8n nodes.
+Development owner QA at /dashboard?qa=agent-tests runs disposable PGlite checks. tests/agents.cjs covers the lab and provider contracts. Run npm run test:backend for the migration and regression suite.
