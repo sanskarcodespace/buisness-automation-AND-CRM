@@ -250,10 +250,10 @@ export async function settings(
           : { zone: info.business.zone, dateFormat: info.business.dateFormat },
       developer,
       sessions: await q(
-        sql`SELECT sid,device,created,expires,hash=${session} AS current FROM "Session" WHERE uid=${uid} AND expires>now() ORDER BY created DESC`,
+        sql`SELECT sid,device,created AT TIME ZONE 'UTC' AS created,expires AT TIME ZONE 'UTC' AS expires,hash=${session} AS current FROM "Session" WHERE uid=${uid} AND expires>now() ORDER BY created DESC`,
       ),
       history: await q(
-        sql`SELECT event,created FROM "AuditLog" WHERE uid=${uid} AND (org IS NULL OR org=${org}) AND (event LIKE 'security.%' OR event IN ('signed_in','signed_out','password_reset','verified') OR event LIKE 'settings.%') ORDER BY created DESC LIMIT 60`,
+        sql`SELECT event,created AT TIME ZONE 'UTC' AS created FROM "AuditLog"  WHERE uid=${uid} AND (org IS NULL OR org=${org}) AND (event LIKE 'security.%' OR event IN ('signed_in','signed_out','password_reset','verified') OR event LIKE 'settings.%') ORDER BY created DESC LIMIT 60`,
       ),
       archived: await q(
         sql`SELECT o.id,o.name FROM "Organisation" o JOIN "Membership" m ON o.id=m.org WHERE o.archived AND m.uid=${uid} AND m.active AND role='OWNER'`,
@@ -282,7 +282,7 @@ export async function settings(
   if (kind === "notifications")
     return {
       notes: await q(
-        sql`SELECT key,body,category,seen,archived,created FROM "Notification" WHERE uid=${uid} AND org=${org} AND release<=now() ORDER BY created DESC`,
+        sql`SELECT key,body,category,seen,archived,created AT TIME ZONE 'UTC' AS created FROM "Notification" WHERE uid=${uid} AND org=${org} AND release<=now() ORDER BY created DESC`,
       ),
     };
   if (kind === "hook") {
@@ -439,7 +439,6 @@ export async function settings(
         await q(
           sql`UPDATE "Onboarding" SET data=data||${json(person)}::jsonb WHERE uid=${uid} RETURNING uid`,
         );
-        await refresh();
       } else {
         prefs = alerts.parse(a.data);
         requireOk(
@@ -451,8 +450,9 @@ export async function settings(
       await q(
         sql`UPDATE "Membership" SET preferences=preferences||${json(prefs)}::jsonb WHERE uid=${uid} AND org=${org} RETURNING uid`,
       );
+      await refresh();
       await audit(kind);
-      return { reload: kind === "personal" };
+      return { reload: true };
     }
     if (kind === "create") {
       await authorize(q, uid, org, "manage", "Preferences");
@@ -520,7 +520,7 @@ export async function settings(
       return {
         bytes: result.bytes,
         imports: await q(
-          sql`SELECT id,accepted,rejected,created FROM "ImportHistory" WHERE org=${org} ORDER BY created DESC LIMIT 100`,
+          sql`SELECT id,accepted,rejected,created AT TIME ZONE 'UTC' AS created FROM "ImportHistory" WHERE org=${org} ORDER BY created DESC LIMIT 100`,
         ),
       };
     }

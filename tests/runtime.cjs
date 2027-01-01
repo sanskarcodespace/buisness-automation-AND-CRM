@@ -177,6 +177,7 @@ function get(path, body, origin = "https://relay.example", revision) {
   a.equal(account.lab,false);
   a.equal(account.factor,false);
   a.equal(account.sessions.filter(s=>s.current).length,1);
+  a.equal((await call("settings",{org,kind:"security-test",scenario:"TOTP"})).status,403);
   a.equal((await call("settings",{org,kind:"lab",confirm:true})).status,403);
   a.equal((await call("settings",{org:crypto.randomUUID(),kind:"read"})).status,403);
   a.equal((await get("/api/v1/tasks")).status,401);

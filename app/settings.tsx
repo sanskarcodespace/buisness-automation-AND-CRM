@@ -12,6 +12,7 @@ import {
   Palette,
   FlaskConical,
 } from "lucide-react";
+import { settingsTime } from "./lib/settings-time";
 import { Preferences } from "./desk/tools";
 import type { Actions } from "./desk/tasks";
 import { identityFetch, announce, switchWorkspace } from "./lib/session-sync";
@@ -222,6 +223,7 @@ export default function SettingsCenter({
     [notice, tell] = useState(""),
     [busy, wait] = useState(false),
     [once, reveal] = useState(""),
+    [results, setResults] = useState<Record<string, string>>({}),
     [pending, enroll] = useState(false),
     [version, refresh] = useState(0);
   const [notes, fill] = useState<Row[]>([]),
@@ -277,14 +279,27 @@ export default function SettingsCenter({
   }, [org, tab, version]);
   async function run(kind: string, body: Payload = {}, prompt = "") {
     if (busy || (prompt && !window.confirm(prompt))) return false;
+    if (kind === "security-test")
+      setResults((prev) => ({ ...prev, [String(body.scenario)]: "Running…" }));
     wait(true);
     fail("");
     tell("");
     reveal("");
     try {
       const out = await request(org, kind, { ...body, confirm: !!prompt });
+      if (kind === "security-test") {
+        setResults((prev) => ({
+          ...prev,
+          [String(body.scenario)]: "Passed · " + out.result,
+        }));
+        return true;
+      }
       if (out.reload) {
         announce();
+        if (kind === "alerts") {
+          location.reload();
+          return true;
+        }
         location.replace(
           "/dashboard" +
             (process.env.NODE_ENV === "development" ? "?qa=settings" : ""),
@@ -327,6 +342,11 @@ export default function SettingsCenter({
       refresh((v) => v + 1);
       return true;
     } catch (e) {
+      if (kind === "security-test")
+        setResults((prev) => ({
+          ...prev,
+          [String(body.scenario)]: "Failed · " + (e as Error).message,
+        }));
       fail((e as Error).message);
       return false;
     } finally {
@@ -389,17 +409,8 @@ export default function SettingsCenter({
     admin =
       (owner || b.role === "ADMIN") && !data.denied.includes("Preferences");
   const current = b.list.find((w) => w.id === org)!;
-  const date = (s: string) =>
-    new Date(s).toLocaleString(
-      r.language === "Hindi"
-        ? "hi-IN"
-        : d.dateFormat === "MM/DD/YYYY"
-          ? "en-US"
-          : d.dateFormat === "YYYY-MM-DD"
-            ? "sv-SE"
-            : "en-GB",
-      { timeZone: r.zone || b.profile.zone },
-    );
+  const date = settingsTime(b.profile, "personal");
+  const workspaceDate = settingsTime(b.profile, "workspace");
   const saveButton = (s = "Save changes") => (
     <button className="dbtn dsolid">{busy ? "Saving…" : s}</button>
   );
@@ -456,6 +467,14 @@ export default function SettingsCenter({
       </nav>
       <fieldset disabled={busy} key={tab}>
         <h2>{tab}</h2>
+        {["Notifications", "Security"].includes(tab) && (
+          <small>
+            Personal time · {b.profile.personalZone || b.profile.zone}
+          </small>
+        )}
+        {["Data", "Developer"].includes(tab) && (
+          <small>Workspace time · {b.profile.zone}</small>
+        )}
         {((tab === "Developer" && !data.developer) ||
           (tab === "Data" && !owner) ||
           (tab === "Security lab" && !data.lab)) && (
@@ -922,7 +941,7 @@ export default function SettingsCenter({
             {usage?.imports.map((s) => (
               <div key={s.id} className="sitem">
                 {s.accepted} accepted · {s.rejected} rejected
-                <small>{date(s.created)}</small>
+                <small>{workspaceDate(s.created)}</small>
               </div>
             ))}
             {!usage?.imports.length && <p>No imports recorded.</p>}
@@ -961,8 +980,10 @@ export default function SettingsCenter({
                 <div key={s.id} className="sitem">
                   {s.name} · {s.scope} · •••{s.hint}
                   <small>
-                    {s.revoked ? "Revoked" : "Expires " + date(s.expires)}
-                    {s.used && " · Used " + date(s.used)}
+                    {s.revoked
+                      ? "Revoked"
+                      : "Expires " + workspaceDate(s.expires)}
+                    {s.used && " · Used " + workspaceDate(s.used)}
                   </small>
                   {!s.revoked && (owner || s.uid === b.uid) && (
                     <>
@@ -1025,7 +1046,7 @@ export default function SettingsCenter({
               {data.deliveries.map((s, i) => (
                 <div className="sitem" key={i}>
                   {s.name} · {s.state}
-                  <small>{date(s.created)}</small>
+                  <small>{workspaceDate(s.created)}</small>
                 </div>
               ))}
             </section>
@@ -1033,7 +1054,29 @@ export default function SettingsCenter({
         )}
         {tab === "Security lab" && data.lab && (
           <section>
-            <h3>Development only</h3>
+            <h3>Isolated checks · Development only</h3>
+            <p>
+              Each check uses a fresh in-memory workspace and disposable
+              credentials. Closing the database discards all test records.
+            </p>
+            {[
+              "TOTP",
+              "Recovery codes",
+              "Session revocation",
+              "API keys",
+              "Backup validation",
+            ].map((scenario) => (
+              <div className="sitem" key={scenario}>
+                <button
+                  className="dbtn"
+                  onClick={() => run("security-test", { scenario })}
+                >
+                  Test {scenario}
+                </button>
+                <small role="status">{results[scenario]}</small>
+              </div>
+            ))}
+            <h3>Manual testing</h3>
             <p>
               Create a separate synthetic owner and workspace. Open a private
               window, sign in with the one-time display below and use Security

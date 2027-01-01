@@ -1,4 +1,5 @@
 "use client";
+import { settingsTime } from "./lib/settings-time";
 import {identityFetch, switchWorkspace} from "./lib/session-sync";
 import Link from "next/link";
 import Image from "next/image";
@@ -300,6 +301,7 @@ export function Shell({
       ),
     [b.records, start, end, today, valid, b.crm.cohorts, demo],
   );
+  const notificationTime = useMemo(() => settingsTime(b.profile,"personal"), [b.profile]);
   const unread = b.notes.filter((n) => !n.seen).length;
   function close() {
     show("");
@@ -1032,9 +1034,7 @@ export function Shell({
                     {!n.seen && <i>● </i>}
                     {n.body}
                     <small>
-                      {new Date(n.stamp).toLocaleString(b.profile.locale==="Hindi"?"hi-IN":b.profile.dateFormat==="MM/DD/YYYY"?"en-US":b.profile.dateFormat==="YYYY-MM-DD"?"sv-SE":"en-IN", {
-                        timeZone: b.profile.personalZone||b.profile.zone,
-                      })}
+                      {notificationTime(n.stamp)}
                     </small>
                   </span>
                 </button>

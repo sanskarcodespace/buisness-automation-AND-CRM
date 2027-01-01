@@ -1,3 +1,4 @@
+import { authorize } from "../../../lib/workspace";
 import { team } from "../../../lib/team";
 import { insights } from "../../../lib/insights";
 import { campaigns } from "../../../lib/campaigns";
@@ -127,7 +128,14 @@ export async function POST(
       if (!u) throw new Problem("Sign in again to continue.", 401);
       if(action==="settings"){
         if(!u.done)throw new Problem("Complete onboarding first.",403)
-        if(body.kind==="lab"&&(process.env.NODE_ENV!=="development"||!["localhost","127.0.0.1"].includes(req.nextUrl.hostname)))throw new Problem("Unavailable",403)
+        if((body.kind==="lab"||body.kind==="security-test")&&(process.env.NODE_ENV!=="development"||!["localhost","127.0.0.1"].includes(req.nextUrl.hostname)))throw new Problem("Unavailable",403)
+        if(body.kind==="security-test"){
+          if(process.env.NODE_ENV!=="development"||process.env.DATABASE_URL)throw new Problem("Unavailable",403)
+          await authorize(q,u.uid,z.uuid().parse(body.org),"ownership")
+          await limit(q,"security-lab:"+u.uid,30)
+          const {securityLab}=await import("../../../lib/security-lab")
+          return reply({result:await securityLab(body.scenario)})
+        }
         return reply(await preferences(db,u.uid,value,body))
       }
       if (action === "logout-all") {
