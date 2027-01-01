@@ -66,13 +66,55 @@ export async function agentLab() {
     const workshop = await studio(db, uid, org, {
       kind: "source",
       type: "FAQ",
-      title:
-        "When does the orchid workshop start? ऑर्किड वर्कशॉप कब शुरू होगी? Orchid workshop kab shuru hogi?",
+      title: "When does the orchid workshop start?",
       body: "The orchid workshop starts at 10 AM.",
       url: "",
     });
     if (!("id" in workshop)) throw Error("workshop");
     config.sources.push(String(workshop.id));
+    const multilingual = [
+      [
+        "When does the orchid workshop start?",
+        "10 AM",
+        [
+          "ऑर्किड वर्कशॉप कब शुरू होगी?",
+          "Orchid workshop kab shuru hogi?",
+          "When does the orchid workshop begin?",
+          "What time does the orchid workshop begin?",
+          "ऑर्किड कार्यशाला कितने बजे शुरू होगी?",
+        ],
+      ],
+      [
+        "What is the delivery fee?",
+        "Delivery costs INR 80.",
+        [
+          "डिलीवरी का शुल्क कितना है?",
+          "Delivery ki keemat kya hai?",
+          "How much does shipping cost?",
+        ],
+      ],
+      [
+        "पुस्तकालय कब खुलता है?",
+        "पुस्तकालय सुबह आठ बजे खुलता है।",
+        ["When does the library open?", "Library kab khulti hai?"],
+      ],
+      [
+        "Museum ka pata kya hai?",
+        "Museum ka pata Sector 7 hai.",
+        ["What is the museum address?", "संग्रहालय का पता क्या है?"],
+      ],
+    ] as const;
+    for (const [title, body] of multilingual.slice(1)) {
+      const faq = await studio(db, uid, org, {
+        kind: "source",
+        type: "FAQ",
+        title,
+        body,
+        url: "",
+      });
+      if (!("id" in faq)) throw Error("Missing FAQ");
+      config.sources.push(String(faq.id));
+    }
     const flow = randomUUID();
     await q(
       sql`INSERT INTO "Workflow"(org,id,actor,name,state,kind,graph) VALUES(${org},${flow},${uid},'QA','Active','Webhook','{"trigger":"Webhook","nodes":[{"id":"start","type":"Trigger","next":"next"},{"id":"next","type":"Notify","value":"QA"}]}') RETURNING id`,
@@ -104,6 +146,45 @@ export async function agentLab() {
     );
     const send = (text: string) =>
       run({ kind: "test", config, text, history: [], channel: "WhatsApp" });
+    for (const [title, expected, questions] of multilingual) {
+      for (const question of questions) {
+        const r = await send(question);
+        pass(
+          question,
+          "intent" in r &&
+            r.intent === "Knowledge" &&
+            !r.waiting &&
+            !r.proposal &&
+            r.cite === title + " · 1" &&
+            r.answer.includes(expected),
+        );
+      }
+    }
+    for (const question of [
+      "Rose workshop kab shuru hogi?",
+      "ऑर्किड वर्कशॉप कब खत्म होगी?",
+      "डिलीवरी कब होगी?",
+      "What is the library membership fee?",
+    ]) {
+      const r = await send(question);
+      pass(
+        "No unsupported answer · " + question,
+        "intent" in r && r.intent === "Unanswered" && !r.cite,
+      );
+    }
+    const excluded = await run({
+      kind: "test",
+      config: { ...config, sources: [String(source.id)] },
+      text: "Orchid workshop kab shuru hogi?",
+      history: [],
+      channel: "Website",
+    });
+    pass(
+      "Translated retrieval respects source selection",
+      "intent" in excluded &&
+        excluded.intent === "Unanswered" &&
+        !excluded.cite,
+    );
     const scenarios = [
       ["Please don't transfer me.", "Refusal"],
       ["Please don’t transfer me. What is the entry fee?", "Clarify"],

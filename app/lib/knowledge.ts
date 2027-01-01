@@ -1,3 +1,4 @@
+import { matchPlan } from "./knowledge-match";
 import { lookup, resolve4 } from "node:dns/promises";
 import { get } from "node:https";
 import ip from "ipaddr.js";
@@ -203,7 +204,31 @@ export async function find(
 ) {
   const words = terms(text);
   if (!words.length || words.length > 32 || ids?.length === 0) return [];
-  return q<Evidence>(
-    sql`SELECT k.title,k.kind,k.url,p.body,p.part FROM "Passage" p JOIN "KnowledgeSource" k ON k.org=p.org AND k.id=p.source WHERE p.org=${org} AND k.state='Ready' AND ${ids ? sql`p.source=ANY(${ids}::text[])` : sql`true`} AND p.terms @> ${words}::text[] ORDER BY (k.kind='FAQ') DESC,length(p.body),p.source,p.part LIMIT 12`,
+  const plan = matchPlan(text, words);
+  if (!plan.groups.length) return [];
+  // Reuse existing GIN indexes, including passages created before multilingual matching.
+  const filters = plan.known.length
+    ? plan.known.map((group) => sql`p.terms && ${group}::text[]`)
+    : plan.groups.map(([term]) => sql`p.terms @> ARRAY[${term}::text]`);
+  const rows = await q<Evidence & { terms: string[] }>(
+    sql`SELECT k.title,k.kind,k.url,p.body,p.part,p.terms FROM "Passage" p JOIN "KnowledgeSource" k ON k.org=p.org AND k.id=p.source
+    WHERE p.org=${org} AND k.state='Ready' AND ${ids ? sql`p.source=ANY(${ids}::text[])` : sql`true`}
+    AND ${Prisma.join(filters, " AND ")}
+    ORDER BY (p.terms @> ${words}::text[]) DESC,(k.kind='FAQ') DESC,length(p.body),p.source,p.part LIMIT 128`,
   );
+  return rows
+    .filter((row) =>
+      plan.matches(
+        row.terms,
+        (row.kind === "FAQ" ? row.title + " " : "") + row.body,
+      ),
+    )
+    .slice(0, 12)
+    .map(({ title, kind, url, body, part }) => ({
+      title,
+      kind,
+      url,
+      body,
+      part,
+    }));
 }

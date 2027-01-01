@@ -188,3 +188,6 @@ Local agent routing separates English, Hindi and Hinglish requests, refusals, ca
 
 ## Phase 14.2 — Short transfer refusals
 English, Hindi and Hinglish transfer phrases now enter clause-level handoff detection without requiring a person noun. A declined transfer leaves remaining questions available for source lookup and prevents automatic handoff on a miss. The isolated lab covers both reported messages, matching and missing orchid workshop knowledge, and positive transfers (74 checks).
+
+## Phase 14.3 — Multilingual knowledge retrieval
+Shared local search uses the existing passage index, English/Hindi/Hinglish concept groups, question patterns and conservative cross-script phonetic matching. No reindex, external calls or answer translation. All significant concepts must match a selected workspace passage. Exact matches rank first. Original answers and citations are retained. The 91 isolated checks include English-only workshop retrieval, unrelated multilingual FAQs, transfer refusals, excluded sources and unsupported questions.
