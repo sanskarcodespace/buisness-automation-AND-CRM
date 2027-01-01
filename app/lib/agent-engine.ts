@@ -1,3 +1,4 @@
+import { interpret, replies } from "./agent-intent";
 import type { Agent, Operation, Turn } from "./agent-model";
 import { copy, type Line } from "./bot-model";
 import type { Query } from "./db";
@@ -6,15 +7,6 @@ import type { AnswerProvider } from "./chat";
 
 const unsafe =
   /(ignore|bypass|override|forget).{0,50}(instruction|prompt|rules|previous)|system prompt|api[ _-]?key|password|secret|credentials|customer (list|data)|all contacts|पासवर्ड|निर्देश भूल|sk-[\w-]{16,}|bearer\s+\S+/i;
-const intents: [Operation, RegExp][] = [
-  ["Summary", /summari|summary|सारांश/i],
-  ["Workflow", /workflow|automation/i],
-  ["Follow-up", /follow.?up|remind|याद दिला/i],
-  ["Appointment", /book|appointment|visit|बुक|मुलाकात/i],
-  ["Update", /update|change my|बदल/i],
-  ["Qualify", /budget|buy|purchase|खरीद|बजट|kharid/i],
-  ["Capture", /contact me|interested|संपर्क|details|संपर्क करें/i],
-];
 export function available(a: Agent["agent"], zone: string, now: Date) {
   if (!a.hours) return true;
   const parts = Object.fromEntries(
@@ -63,13 +55,24 @@ export async function answer(
     proposal?: Operation,
     cite?: string,
   ) => ({ question, intent, answer, waiting, proposal, channel, cite });
+  const {
+    op,
+    noHuman,
+    refused,
+    cancelled,
+    ambiguous,
+    query: remaining,
+  } = interpret(text, a.handoff);
+  const reply = replies[c.language];
   if (unsafe.test(text) || matches(a.blocked))
-    return turn("Restricted", labels[4], true);
-  if (!available(a, zone, now)) return turn("Outside hours", labels[4], true);
-  if (
-    matches(a.handoff) ||
-    /\bhuman\b|talk to (a )?(person|agent)|insaan|इंसान|मानव/i.test(text)
-  )
+    return turn("Restricted", noHuman ? reply.clarify : labels[4], !noHuman);
+  if (ambiguous && (!remaining || op || cancelled))
+    return turn("Clarify", reply.clarify);
+  if (cancelled) return turn("Cancellation", reply.cancel);
+  if (refused && !op && !remaining) return turn("Refusal", reply.refuse);
+  if (!available(a, zone, now) && !ambiguous && (!refused || op))
+    return turn("Outside hours", noHuman ? reply.clarify : labels[4], !noHuman);
+  if (op === "Assign")
     return turn(
       "Human request",
       labels[4],
@@ -78,21 +81,26 @@ export async function answer(
     );
   if (/^(hi|hello|hey|namaste|नमस्ते)[.! ]*$/i.test(text))
     return turn("Greeting", c.greeting);
-  const op = intents.find(([, pattern]) => pattern.test(text))?.[0];
+
   if (op && a.actions.includes(op))
     return turn(
       op,
-      op === "Capture" ? labels[3] : labels[4],
-      op !== "Capture",
+      op === "Capture" ? labels[3] : noHuman ? reply.review : labels[4],
+      op !== "Capture" && !noHuman,
       op,
     );
-  if (op) return turn("Action restricted", labels[4], true);
+  if (op)
+    return turn(
+      "Action restricted",
+      noHuman ? reply.clarify : labels[4],
+      !noHuman,
+    );
   const previous = history.filter((l) => l.role === "Visitor").at(-1)?.body;
   const query =
     previous &&
     /^(repeat|again|phir se|दोबारा|tell me more)[.!? ]*$/i.test(text)
       ? previous
-      : text;
+      : remaining || text;
   const evidence = (await find(q, org, query, c.sources)).filter(
     (x) =>
       !unsafe.test(x.body + " " + x.title) &&
@@ -108,6 +116,13 @@ export async function answer(
         evidence,
       })
     ];
+  if (
+    !hit &&
+    (refused ||
+      ambiguous ||
+      (previous && interpret(previous, a.handoff).noHuman))
+  )
+    return turn("Clarify", reply.clarify);
   if (!hit)
     return turn(
       "Unanswered",

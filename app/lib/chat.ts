@@ -1,3 +1,4 @@
+import { interpret } from "./agent-intent";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import { answer } from "./agent-engine";
 import type { Agent } from "./agent-model";
@@ -63,6 +64,11 @@ export async function respond(
     throw new Problem("Contact capture unavailable.");
   if (agent && state !== "Bot" && input.choice)
     throw new Problem("Your conversation is with the team.");
+  // A visitor can withdraw a pending handoff, never interrupt an active teammate.
+  if (agent && input.text && state === "Waiting") {
+    const intent = interpret(input.text.normalize("NFKC"), agent.handoff);
+    if (intent.noHuman && !intent.ambiguous && !intent.op) state = "Bot";
+  }
   if (agent && input.text && state === "Bot") {
     ask(input.text);
     const started = performance.now();
