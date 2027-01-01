@@ -185,3 +185,6 @@ Development owner QA at /dashboard?qa=agent-tests runs disposable PGlite checks.
 
 ## Phase 14.1 — Multilingual intent
 Local agent routing separates English, Hindi and Hinglish requests, refusals, cancellation requests and ambiguous clauses. Declining handoff still allows source-backed answers. Explicit withdrawal can clear a pending handoff, never active team control. No existing booking or CRM record is cancelled by text. The isolated agent lab now covers 61 checks including mixed requests and pending handoff withdrawal.
+
+## Phase 14.2 — Short transfer refusals
+English, Hindi and Hinglish transfer phrases now enter clause-level handoff detection without requiring a person noun. A declined transfer leaves remaining questions available for source lookup and prevents automatic handoff on a miss. The isolated lab covers both reported messages, matching and missing orchid workshop knowledge, and positive transfers (74 checks).

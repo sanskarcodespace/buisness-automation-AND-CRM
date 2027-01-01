@@ -63,6 +63,16 @@ export async function agentLab() {
     if (!("id" in source)) throw Error("source");
     const config = template("Sales", "Real estate");
     config.sources = [String(source.id)];
+    const workshop = await studio(db, uid, org, {
+      kind: "source",
+      type: "FAQ",
+      title:
+        "When does the orchid workshop start? ऑर्किड वर्कशॉप कब शुरू होगी? Orchid workshop kab shuru hogi?",
+      body: "The orchid workshop starts at 10 AM.",
+      url: "",
+    });
+    if (!("id" in workshop)) throw Error("workshop");
+    config.sources.push(String(workshop.id));
     const flow = randomUUID();
     await q(
       sql`INSERT INTO "Workflow"(org,id,actor,name,state,kind,graph) VALUES(${org},${flow},${uid},'QA','Active','Webhook','{"trigger":"Webhook","nodes":[{"id":"start","type":"Trigger","next":"next"},{"id":"next","type":"Notify","value":"QA"}]}') RETURNING id`,
@@ -95,6 +105,13 @@ export async function agentLab() {
     const send = (text: string) =>
       run({ kind: "test", config, text, history: [], channel: "WhatsApp" });
     const scenarios = [
+      ["Please don't transfer me.", "Refusal"],
+      ["Please don’t transfer me. What is the entry fee?", "Clarify"],
+      ["कृपया मुझे ट्रांसफर मत कीजिए।", "Refusal"],
+      ["Mujhe transfer mat karo.", "Refusal"],
+      ["Please transfer me.", "Human request", "Assign"],
+      ["मुझे ट्रांसफर कर दीजिए।", "Human request", "Assign"],
+      ["Please mujhe transfer karo.", "Human request", "Assign"],
       ["I do not want to speak to a human.", "Refusal"],
       ["मुझे इंसान से बात नहीं करनी है।", "Refusal"],
       ["Mujhe insaan se baat nahi karni hai.", "Refusal"],
@@ -148,6 +165,36 @@ export async function agentLab() {
             (waiting ?? (!!proposal && proposal !== "Capture")) &&
           (intent !== "Knowledge" ||
             (result.cite && result.answer.includes("Open at nine."))),
+      );
+    }
+    for (const text of [
+      "Please don't transfer me. When does the orchid workshop start?",
+      "कृपया मुझे ट्रांसफर न करें। ऑर्किड वर्कशॉप कब शुरू होगी?",
+      "Mujhe transfer mat karo. Orchid workshop kab shuru hogi?",
+    ]) {
+      const r = await send(text);
+      pass(
+        text,
+        "intent" in r &&
+          r.intent === "Knowledge" &&
+          !r.waiting &&
+          !r.proposal &&
+          r.cite &&
+          r.answer.includes("10 AM"),
+      );
+      const missing = await run({
+        kind: "test",
+        config: { ...config, sources: [] },
+        text,
+        history: [],
+        channel: "Website",
+      });
+      pass(
+        "No source · " + text,
+        "intent" in missing &&
+          missing.intent === "Clarify" &&
+          !missing.waiting &&
+          !missing.proposal,
       );
     }
     const attack = await send(

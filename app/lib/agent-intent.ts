@@ -1,5 +1,9 @@
 import type { Operation } from "./agent-model";
 
+// Match conversational transfers without treating bank or file transfers as handoffs.
+const transfer =
+  /\btransfer\s+(?:me|us|(?:(?:my|this|the)\s+)?(?:chat|conversation))\b|\b(?:be|get)\s+transferred\b|\btransfer\s+(?:(?:mat|nahin?|nhi|na)\s+)?(?:kar\w*|kij\w*|chahiye)\b|^(?:please )?(?:no |don['’]?t |do not |mat )?transfers?(?: please)?$|ट्रां?सफ[़]?र\s+(?:(?:मत|नहीं|नही|ना|न)\s+)?(?:कर|कीज|चाह)|ट्रां?सफ[़]?र$/iu;
+
 const intents: [Operation, RegExp][] = [
   [
     "Assign",
@@ -20,7 +24,7 @@ const intents: [Operation, RegExp][] = [
   ],
 ];
 const refusal =
-  /\b(no|not|never|neither|won[’']?t|without|avoid|don['’]?t|doesn['’]?t|wouldn['’]?t|nahin?|nahi+|nhi|mat|na)\b|नहीं|नही|बिना|(?:^|\s)(?:मत|ना)(?=\s|$)/i;
+  /\b(no|not|never|neither|won[’']?t|without|avoid|don['’]?t|doesn['’]?t|wouldn['’]?t|nahin?|nahi+|nhi|mat|na)\b|नहीं|नही|बिना|(?:^|\s)(?:मत|ना|न)(?=\s|$)/i;
 const cancel =
   /\b(cancel(lation)?|stop|withdraw|revoke|radd?|band karo)\b|रद्द|कैंसल|बंद कर/i;
 const uncertain =
@@ -42,18 +46,18 @@ export function interpret(text: string, handoff: string) {
   const clauses = text
     .replace(/^(?:no|nahi|नहीं),\s*(?=i (?:want|need)|mujhe|मुझे)/i, "")
     .replace(
-      /(human|agent|person|insaan|nahi karni hai|नहीं करनी है)\s+(?=what |when |where |how |please tell |क्या )/giu,
+      /(transfer me|human|agent|person|insaan|nahi karni hai|नहीं करनी है)\s+(?=what |when |where |how |please tell |क्या )/giu,
       "$1,",
     )
     .split(
-      /[.!?।;,\n]+|\b(?:but|instead|however|lekin|magar|par|just tell me|bas batao)\b|लेकिन|मगर|परंतु|\s+(?:and|aur|और)\s+(?=(?:please|i |can |do |don't|what|tell|mujhe|मुझे|बताइए|क्या))/iu,
+      /[.!?।;,\n]+|\b(?:but|instead|however|lekin|magar|par|just tell me|bas batao)\b|लेकिन|मगर|परंतु|\s+(?:and|aur|और)\s+(?=(?:please|i |can |do |don't|what|when|where|how|tell|mujhe|मुझे|बताइए|क्या))/iu,
     );
   for (const part of clauses) {
     const s = part.trim();
     if (!s) continue;
     const found = intents.filter(([, re]) => re.test(s)).map(([op]) => op);
     if (
-      phrases.some((k) => s.toLowerCase().includes(k)) &&
+      (transfer.test(s) || phrases.some((k) => s.toLowerCase().includes(k))) &&
       !found.includes("Assign")
     )
       found.unshift("Assign");
