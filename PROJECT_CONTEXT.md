@@ -191,3 +191,6 @@ English, Hindi and Hinglish transfer phrases now enter clause-level handoff dete
 
 ## Phase 14.3 — Multilingual knowledge retrieval
 Shared local search uses the existing passage index, English/Hindi/Hinglish concept groups, question patterns and conservative cross-script phonetic matching. No reindex, external calls or answer translation. All significant concepts must match a selected workspace passage. Exact matches rank first. Original answers and citations are retained. The 91 isolated checks include English-only workshop retrieval, unrelated multilingual FAQs, transfer refusals, excluded sources and unsupported questions.
+
+## Phase 14.4 — Business hours and locations
+Local matching recognises mixed-language weekday and timing expressions, address cues and additional Devanagari name spellings. Generic hours can match opening or closing statements. Directional queries still require the requested fact. The 107-check isolated agent lab now imports the actual PDF and TXT fixtures, verifies source and passage citations, and tests unrelated businesses and unsupported variants.

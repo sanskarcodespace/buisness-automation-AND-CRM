@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { embedded, sql } from "./db";
 import { Problem } from "./auth";
@@ -115,6 +116,31 @@ export async function agentLab() {
       if (!("id" in faq)) throw Error("Missing FAQ");
       config.sources.push(String(faq.id));
     }
+    for (const [title, type, body] of [
+      [
+        "Relay-hours.pdf",
+        "PDF",
+        await readFile("tests/fixtures/Relay-hours.pdf", "base64"),
+      ],
+      [
+        "Relay-visits.txt",
+        "TXT",
+        await readFile("tests/fixtures/Relay-visits.txt", "utf8"),
+      ],
+      ["Market schedule", "FAQ", "Metro Market closes at 6 PM on weekends."],
+      ["Clinic directory", "TXT", "Sunrise Clinic is located in Jaipur."],
+      ["Cafe hours", "TXT", "Nova Cafe opens at 8 AM on weekdays."],
+    ]) {
+      const doc = await studio(db, uid, org, {
+        kind: "source",
+        type,
+        title,
+        body,
+        url: "",
+      });
+      if (!("id" in doc)) throw Error("Missing document");
+      config.sources.push(String(doc.id));
+    }
     const flow = randomUUID();
     await q(
       sql`INSERT INTO "Workflow"(org,id,actor,name,state,kind,graph) VALUES(${org},${flow},${uid},'QA','Active','Webhook','{"trigger":"Webhook","nodes":[{"id":"start","type":"Trigger","next":"next"},{"id":"next","type":"Notify","value":"QA"}]}') RETURNING id`,
@@ -146,6 +172,59 @@ export async function agentLab() {
     );
     const send = (text: string) =>
       run({ kind: "test", config, text, history: [], channel: "WhatsApp" });
+    for (const [question, citation, answer] of [
+      [
+        "Relay Demo Studio weekdays mein kitne baje khulta hai?",
+        "Relay-hours.pdf · 1",
+        "9 AM",
+      ],
+      [
+        "रिले डेमो स्टूडियो कहाँ है?",
+        "Relay-visits.txt · 2",
+        "Faridabad, Sector 21",
+      ],
+      [
+        "Where is Relay Demo Studio?",
+        "Relay-visits.txt · 2",
+        "Faridabad, Sector 21",
+      ],
+      [
+        "Relay Demo Studio ka address kya hai?",
+        "Relay-visits.txt · 2",
+        "Faridabad, Sector 21",
+      ],
+      [
+        "Please don't transfer me. रिले डेमो स्टूडियो का पता क्या है?",
+        "Relay-visits.txt · 2",
+        "Faridabad, Sector 21",
+      ],
+      [
+        "When does Relay Demo Studio open on weekdays?",
+        "Relay-hours.pdf · 1",
+        "9 AM",
+      ],
+      ["रिले डेमो स्टूडियो कितने बजे खुलता है?", "Relay-hours.pdf · 1", "9 AM"],
+      [
+        "Metro Market weekend mein kab band hota hai?",
+        "Market schedule · 1",
+        "6 PM",
+      ],
+      ["मेट्रो मार्केट कितने बजे बंद होता है?", "Market schedule · 1", "6 PM"],
+      ["नोवा कैफे कितने बजे खुलता है?", "Cafe hours · 1", "8 AM"],
+      ["Nova Cafe business hours", "Cafe hours · 1", "8 AM"],
+      ["Sunrise Clinic kidhar hai?", "Clinic directory · 1", "Jaipur"],
+    ]) {
+      const r = await send(question);
+      pass(
+        question,
+        "intent" in r &&
+          r.intent === "Knowledge" &&
+          !r.waiting &&
+          !r.proposal &&
+          r.cite === citation &&
+          r.answer.includes(answer),
+      );
+    }
     for (const [title, expected, questions] of multilingual) {
       for (const question of questions) {
         const r = await send(question);
@@ -161,6 +240,10 @@ export async function agentLab() {
       }
     }
     for (const question of [
+      "नोवा कैफे कहाँ है?",
+      "Relay Demo Studio weekend mein kab khulta hai?",
+      "Relay Demo Studio weekdays mein kab band hota hai?",
+      "रिले ग्रीन स्टूडियो कहाँ है?",
       "Rose workshop kab shuru hogi?",
       "ऑर्किड वर्कशॉप कब खत्म होगी?",
       "डिलीवरी कब होगी?",

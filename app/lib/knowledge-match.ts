@@ -5,17 +5,22 @@ const concepts = [
   "workshop workshops karyashala कार्यशाला वर्कशॉप वर्कशाप",
   "class classes kaksha कक्षा क्लास",
   "session sessions satra सत्र सेशन",
-  "open opens opening khulta khulti khulega khulegi khulne खुलता खुलती खुलेगी खुलेगा खुलने ओपन",
-  "close closes closing band बंद बन्द क्लोज",
-  "hours timings timing time samay waqt vakt समय वक्त टाइम टाइमिंग टाइमिंग्स घंटे",
+  "open opens opening khulte khulenge khula khuli khulata खुलते खुलेंगे खुला खुली khulta khulti khulega khulegi khulne खुलता खुलती खुलेगी खुलेगा खुलने ओपन",
+  "close closes closing shuts shut bandh band बंद बन्द क्लोज",
+  "hours timings timing time samay samaya waqt vakt समय वक्त टाइम टाइमिंग टाइमिंग्स घंटे समयसारणी शेड्यूल",
   "cost costs price prices fee fees charge charges shulk daam dam keemat kimat paisa पैसे कीमत दाम शुल्क फीस फ़ीस प्राइस चार्ज",
   "delivery deliver shipping ship डिलीवरी डिलिवरी शिपिंग डाक",
   "return returns wapsi vapasi wapas वापसी वापस रिटर्न",
   "refund refunds रिफंड रिफ़ंड",
   "policy policies niyam niti नीति नियम पॉलिसी",
   "day days din दिन दिनों",
+  "weekday weekdays workingdays workdays कार्यदिवस कार्यदिवसों वीकडेज वीकडेज़",
+  "weekend weekends सप्ताहांत वीकेंड वीकेंड्स",
+  "studio studios स्टूडियो स्टुडियो",
+  "market बाजार बाज़ार मार्केट",
+  "cafe café कैफे कैफ़े",
   "duration length avadhi अवधि",
-  "location address venue situated located pata jagah sthan पता स्थान जगह एड्रेस लोकेशन",
+  "location address venue situated located pata jagah sthan whereabouts पता स्थान जगह एड्रेस अड्रेस लोकेशन स्थित किधर कहाँ कहां kahan kahaan kaha kidhar",
   "store shop dukaan dukan दुकान स्टोर",
   "library pustakalaya पुस्तकालय लाइब्रेरी",
   "museum sangrahalaya संग्रहालय म्यूजियम",
@@ -46,12 +51,13 @@ const dictionary = new Map(
   concepts.flatMap((group) => group.map((word) => [word, group] as const)),
 );
 const grammar = new Set(
-  "will would should shall did at from be much many kab ho hoga hogi honge hota hoti hote hain h kabse ko se par tak liye kitna kitni kitne lagta lagti lagenge kis baje bataiye bataye bataen kripya कब को से पर तक लिए कितने कितना कितनी होगा होगी होंगे होता होती होते हो किस बजे कृपया बताओ बताएँ बताएं लगता लगती लगेंगे".split(
+  "will would should shall did at from be much many kab ho hoga hogi honge hota hoti hote hain h kabse ko se par tak mein pe bajey bje liye kitna kitni kitne lagta lagti lagenge kis baje bataiye bataye bataen kripya कब को से पर तक लिए कितने कितना कितनी होगा होगी होंगे होता होती होते हो किस बजे कृपया बताओ बताएँ बताएं लगता लगती लगेंगे".split(
     " ",
   ),
 );
 const where = /\b(where|kahan|kahaan|kaha|kidhar)\b|कहाँ|कहां|किधर/iu;
-const when = /\b(when|kab|time|timings?|hours|baje)\b|कब|समय|बजे|टाइम/iu;
+const when =
+  /\b(when|kab|time|timings?|hours|baje|bajey|bje)\b|कब|समय|बजे|टाइम/iu;
 const price = /\bhow much\b|\bkitn[ia]\b|कितन[ाी]/iu;
 const letters: Record<string, string> = {
   अ: "a",
@@ -113,11 +119,15 @@ const letters: Record<string, string> = {
 };
 // Conservative phonetic comparison only across scripts, with another matched concept.
 function phonetic(word: string) {
-  return Array.from(word, (c, i) => {
-    const implicit = /[क-ह]/u.test(c) && /[क-ह]/u.test(word[i + 1] ?? "");
+  const normalized = word.replaceAll("ज़", "z").replaceAll("फ़", "f");
+  return Array.from(normalized, (c, i) => {
+    const implicit = /[क-ह]/u.test(c) && /[क-ह]/u.test(normalized[i + 1] ?? "");
     return (letters[c] ?? c) + (implicit ? "a" : "");
   })
     .join("")
+    .replace(/ay$/, "e")
+    .replace(/iy([ao])/g, "i$1")
+    .replace(/^([^aeiou]+)i(?=[^aeiou]+e$)/, "$1e")
     .replace(/ph/g, "f")
     .replace(/ch|ck|c(?=[aou])/g, "k")
     .replace(/w/g, "v")
@@ -125,19 +135,46 @@ function phonetic(word: string) {
     .replace(/oo/g, "u")
     .replace(/aa/g, "a");
 }
+const schedules = [
+  ...dictionary.get("hours")!,
+  ...dictionary.get("open")!,
+  ...dictionary.get("close")!,
+];
 export function matchPlan(text: string, words: string[]) {
-  const tokens = words
+  const asksWhere = where.test(text);
+  const asksWhen = when.test(text);
+  const normalized = words.filter(
+    (word, i) =>
+      !(word === "business" && words[i + 1] === "hours") &&
+      !(
+        (asksWhere || asksWhen) &&
+        ["main", "mai"].includes(word) &&
+        dictionary.get(words[i - 1])?.[0] === "weekday"
+      ),
+  );
+  const tokens = normalized
     .filter((w) => !grammar.has(w) && !where.test(w))
     .map((w) => dictionary.get(w) ?? [w]);
+  // An explicit location question provides a semantic anchor even for names alone.
+  if (
+    asksWhere &&
+    tokens.length &&
+    !tokens.some((g) => g.length > 1) &&
+    /[\u0900-\u097f]/.test(text)
+  )
+    tokens.push(dictionary.get("location")!);
+  const businessHours =
+    words.some((w) =>
+      ["hours", "timing", "timings", "टाइमिंग", "टाइमिंग्स", "समय"].includes(w),
+    ) && !tokens.some((g) => g[0] === "duration");
+  // Generic hours may be stated as opens or closes. A specific request must keep its direction.
   // In "what time does X begin", time describes the question, not an extra subject.
   const groups = tokens.some((g) =>
     ["start", "end", "open", "close"].includes(g[0]),
   )
     ? tokens.filter((g) => g[0] !== "hours")
-    : tokens;
+    : tokens.map((g) => (businessHours && g[0] === "hours" ? schedules : g));
   const known = groups.filter((g) => g.length > 1);
-  const asksWhere = where.test(text);
-  const asksWhen = when.test(text);
   const asksPrice =
     price.test(text) &&
     !groups.some((g) => ["duration", "day", "hours"].includes(g[0])) &&
